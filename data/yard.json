@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "map_id": "yard-1",
+  "truck": "rigid_4x2_unbranded",
+  "job": "yard_tutorial",
+  "toll": "Y1",
+  "speed_limit_mps": 11.0,
+  "reverse_limit_mps": 3.5,
+  "business_scale": 1.0,
+  "note": "The yard is a flat fictional practice area. Speed is limited to 40 km/h so the 208 m strip stays playable."
+}

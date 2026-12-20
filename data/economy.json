@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "policy_version": 1,
+  "note": "All prices, fees and jobs are fictional game values. Money is stored as integer paise (1 INR = 100 paise).",
+  "cargo": {
+    "crated_spares": { "name": "Crated spare parts", "kg": 8000, "cg_height_m": 1.9 }
+  },
+  "jobs": {
+    "yard_tutorial": {
+      "name": "Spares from Bay A to Bay B",
+      "cargo": "crated_spares",
+      "mode": "employee",
+      "driver_fee_paise": 90000,
+      "owner_revenue_paise": 800000,
+      "load_minutes": 25,
+      "unload_minutes": 20,
+      "bay_rule": "tutorial"
+    }
+  },
+  "tolls": {
+    "Y1": {
+      "name": "Practice toll plaza",
+      "fee_paise": 18000,
+      "line_z": 0.0,
+      "rearm_m": 15.0,
+      "vehicle_class": "rigid_2axle",
+      "fictional": true
+    }
+  },
+  "bay_rules": {
+    "tutorial": { "heading_tol_deg": 10.0, "max_speed_mps": 0.2, "dwell_s": 0.0 },
+    "standard": { "heading_tol_deg": 5.0, "max_speed_mps": 0.2, "dwell_s": 2.0 }
+  },
+  "operating_costs": {
+    "diesel_paise_per_l": 9000,
+    "service_reserve_paise_per_km": 300
+  }
+}

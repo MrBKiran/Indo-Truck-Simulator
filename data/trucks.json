@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "units": "kg, m, s, N, Nm, rpm, L. The HUD converts to t, km/h and km/L.",
+  "trucks": {
+    "rigid_4x2_unbranded": {
+      "name": "Unbranded 4x2 rigid, fixed cargo box",
+      "source": "India_by_Truck_Godot_Claude.md section 14. Fictional calibration targets, not a manufacturer specification.",
+      "confidence": "design-target",
+      "tare_kg": 7500,
+      "gvw_cap_kg": 18500,
+      "axle_empty_kg": { "front": 3400, "rear": 4100 },
+      "axle_cap_kg": { "front": 7500, "rear": 11000 },
+      "dimensions_m": {
+        "length": 9.0, "width": 2.5, "height": 3.6, "wheelbase": 5.0,
+        "ref_to_front_axle": 2.6, "ref_to_rear_axle": 2.4, "track": 2.02
+      },
+      "cg_height_m": { "empty": 1.15, "cargo": 1.9 },
+      "powertrain": {
+        "idle_rpm": 750, "governed_rpm": 2800, "launch_rpm": 1150,
+        "torque_curve_nm": [[800, 330], [1300, 600], [1800, 600], [2500, 480], [2800, 0]],
+        "gears": [7.0, 4.1, 2.5, 1.6, 1.0, 0.78],
+        "reverse": 6.5,
+        "final_drive": 4.5,
+        "efficiency": 0.90,
+        "tyre_radius_m": 0.50,
+        "engine_inertia_kgm2": 0.6,
+        "rotating_mass_kg": 300,
+        "engine_brake_nm": { "base": 40, "per_rpm": 0.04 },
+        "shift": {
+          "min_dwell_s": 0.9, "torque_cut_s": 0.35,
+          "up_rpm_min": 1500, "up_rpm_max": 2250,
+          "down_rpm_min": 950, "down_rpm_max": 1250
+        }
+      },
+      "brakes": {
+        "service_force_max_n": 85000,
+        "ramp_up_s": 0.25,
+        "release_s": 0.12,
+        "park_decel_mps2": 6.0,
+        "efficiency": 0.95
+      },
+      "resistance": { "crr": 0.008, "cd_a_m2": 5.0 },
+      "steering": {
+        "lock_rad": 0.55, "lock_rad_at_speed": 0.18, "speed_ref_mps": 15.0,
+        "rate_rad_s": 1.35, "centre_rate_rad_s": 2.2, "wheel_turns_rad": 8.0
+      },
+      "suspension": {
+        "spring_front_n_per_m": 600000, "spring_rear_n_per_m": 1200000,
+        "pitch_gain_rad_per_mps2": 0.012, "roll_gain_rad_per_mps2": 0.010
+      },
+      "tyres": { "mu_dry": 0.80, "mu_wet": 0.50 },
+      "fuel": { "tank_l": 200.0, "start_l": 160.0, "l_per_kwh": 0.25, "idle_l_per_h": 2.5 }
+    }
+  }
+}

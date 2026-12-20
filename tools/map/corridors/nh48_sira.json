@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "map_id": "nh48_sira_pilot",
+  "revision": 1,
+  "title": "NH 48 near Sira, Karnataka (pilot section)",
+  "main_ref": "NH48",
+  "window": { "lat_min": 13.6812, "lat_max": 13.7145, "lon_min": 76.880, "lon_max": 76.940 },
+  "origin": { "lat": 13.7030, "lon": 76.9145 },
+  "side_road_buffer_m": 450,
+  "template": {
+    "note": "Cross-section numbers are a game template for a divided 3-lane carriageway, not survey measurements.",
+    "lanes": 3,
+    "lane_width_m": 3.5,
+    "inner_shoulder_m": 0.75,
+    "outer_shoulder_m": 2.5,
+    "spacing_min_m": 15.0,
+    "spacing_max_m": 20.0
+  },
+  "rules": {
+    "note": "Game design values. None of these is a legal or surveyed figure.",
+    "clearance_m": 5.5,
+    "deck_m": 1.3,
+    "max_grade_main": 0.035,
+    "bridge_extend_m": 12.0,
+    "speed_kmh": { "carriageway": 80, "road": 40, "service": 25, "link": 40, "access": 15, "turnaround": 25 }
+  },
+  "turnaround": { "min_radius_m": 14.0 },
+  "facility": {
+    "name": "RAAHI DHABA",
+    "note": "Fictional roadside dhaba. Position chosen from OSM road geometry only; land use and ownership are unverified.",
+    "anchor": { "lat": 13.699944, "lon": 76.914652 },
+    "exit_osm_node": 12488823069,
+    "length_m": 130.0,
+    "connector_m": 36.0,
+    "min_connector_radius_m": 14.0,
+    "aisle_v_m": 20.0,
+    "aisle_width_m": 10.0,
+    "bay_angle_deg": 50.0,
+    "angled_bays": 4,
+    "bay_width_m": 3.6,
+    "bay_length_m": 13.0,
+    "bay_pitch_m": 4.8,
+    "first_bay_u_m": 44.0,
+    "through_bay_u_m": 50.0,
+    "through_bay_length_m": 16.0,
+    "through_bay_width_m": 4.0,
+    "building": { "u_m": 40.0, "v_m": 46.0, "length_m": 34.0, "depth_m": 12.0, "height_m": 4.6 },
+    "apron": { "u0_m": 30.0, "u1_m": 100.0, "v0_m": 9.0, "v1_m": 40.0 }
+  },
+  "scenery": { "seed": 48, "tree_spacing_m": 26.0 }
+}
