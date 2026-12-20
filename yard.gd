@@ -5,6 +5,7 @@ extends Node3D
 const Drive = preload("res://drive.gd")
 const Art = preload("res://art.gd")
 const CabHud = preload("res://cab_hud.gd")
+const CabInterior = preload("res://core/cab_interior.gd")
 const Controls = preload("res://core/controls.gd")
 const SaveStore = preload("res://core/save_store.gd")
 const Money = preload("res://core/money.gd")
@@ -20,6 +21,7 @@ var truck: Node3D
 var cam: Camera3D
 var overlay: Control
 var dashboard: Control
+var cab3d := {}                     # the 3D cab interior (core/cab_interior.gd), a child of the camera
 var rear_frame: Control
 var cab_dash: Control
 var controls: Label
@@ -66,6 +68,7 @@ func _ready() -> void:
 	cam.far = 330.0
 	cam.near = 0.10
 	cam.current = true
+	cab3d = CabInterior.build(cam)
 	make_hud()
 	bind_world()
 	refresh(0.0)
@@ -394,6 +397,8 @@ func refresh(dt: float) -> void:
 		art.freight.position.z = clampf((drive.contract.cargo_pos_mm - 3500) / 1000.0, -1.0, 1.0) * 0.3
 	truck.visible = which != 1 and not rear_now
 	dashboard.visible = which == 1 and not rear_now
+	cab3d["root"].visible = which == 1 and not rear_now
+	CabInterior.set_wheel(cab3d["wheel"], 0.0 if running else veh.wheel / drive.spec.lock_rad)
 	rear_frame.visible = rear_now
 	var v: float = 212.0/35.0 if running else drive.speed
 	var ack: Vector2 = Vector2.ZERO if running else veh.ackermann()

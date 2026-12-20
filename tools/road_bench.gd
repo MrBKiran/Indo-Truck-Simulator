@@ -1,9 +1,10 @@
 extends SceneTree
 # Windowed benchmark driver for the Phase 2 road. Run WITH a display (not --headless):
-#   Godot_v4.8-stable_win64_console.exe --path <project> --script res://tools/road_bench.gd -- [low] [highway]
+#   Godot_v4.8-stable_win64_console.exe --path <project> --script res://tools/road_bench.gd -- [low] [highway] [cab]
 # It opens the road scene, waits until the cells around the truck are loaded, optionally switches to 960x540
 # (key G), then runs the scene's own 35 s test (5 s warm-up + 30 s measured, automatic driving). "junction"
 # (default) drives through the slip road and the dhaba; "highway" cruises along the northbound carriageway.
+# "cab" renders from the driver's seat (the view the game opens in) instead of the chase view.
 # It prints one RESULT line and one STREAM line. It does not change the benchmark itself.
 
 var r
@@ -23,6 +24,8 @@ func run() -> void:
 	var which := "highway" if "highway" in args else "junction"
 	r = load("res://road.tscn").instantiate()
 	root.add_child(r)
+	if "cab" in args:
+		r.bench_view = 1                  # measure from the driver's seat instead of the chase view
 	for i in 45:
 		await process_frame
 	if low:

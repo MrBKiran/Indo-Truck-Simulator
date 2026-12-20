@@ -1,5 +1,5 @@
-# Runs every automated check: the starter's 17 Godot checks, the Phase 1 and Phase 2 Godot suites, the Python reference
-# examples and the map pipeline tests.
+# Runs every automated check: the starter's 17 Godot checks, the Phase 1, Phase 2 and look-pass Godot suites, the
+# Python reference examples and the map pipeline tests.
 # Usage (PowerShell, from this folder):   .\run_tests.ps1
 #         .\run_tests.ps1 -Godot "C:\path\to\Godot_v4.8-stable_win64_console.exe"
 # The Godot path is also read from the GODOT environment variable, then from PATH, then from ..\tools\godot\.
@@ -22,7 +22,7 @@ if (-not $Godot -or -not (Test-Path $Godot)) {
 }
 
 $failed = @()
-foreach ($suite in @("res://tests.gd", "res://tests_phase1.gd", "res://tests_phase2.gd")) {
+foreach ($suite in @("res://tests.gd", "res://tests_phase1.gd", "res://tests_phase2.gd", "res://tests_look.gd")) {
     Write-Host "== $suite" -ForegroundColor Cyan
     & $Godot --headless --path $root --script $suite
     if ($LASTEXITCODE -ne 0) { $failed += $suite }

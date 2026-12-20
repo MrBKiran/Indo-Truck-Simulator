@@ -8,6 +8,7 @@ const RoadMap = preload("res://core/road_map.gd")
 const RoadMesh = preload("res://core/road_mesh.gd")
 const RoadMat = preload("res://core/road_mat.gd")
 const Collision = preload("res://core/collision.gd")
+const PropModels = preload("res://core/prop_models.gd")
 
 var map: RoadMap
 var world: Collision
@@ -22,14 +23,14 @@ var jobs := {}                        # Vector2i -> task id
 var results := {}                     # Vector2i -> build result, filled by workers under `mutex`
 var mutex := Mutex.new()
 var stats := {"built": 0, "freed": 0, "max_apply_ms": 0.0, "apply_ms_total": 0.0, "worker_ms_total": 0.0, "max_worker_ms": 0.0}
-var tree_mesh: ArrayMesh
+var tree_meshes: Array = []           # three species, see prop_models.gd; one is used for a whole cell
 var pole_mesh: ArrayMesh
 var tree_mat: StandardMaterial3D
 
 func setup(map_in: RoadMap, world_in: Collision) -> void:
 	map = map_in
 	world = world_in
-	tree_mesh = _make_tree()
+	tree_meshes = PropModels.trees()
 	pole_mesh = _make_pole()
 	tree_mat = mats.vertex(true)
 
@@ -42,6 +43,13 @@ func cells_around(center: Vector2, r: int) -> Array:
 			out.append(Vector2i(c.x + dx, c.y + dz))
 	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - c).length_squared() < (b - c).length_squared())
 	return out
+
+# The tree species for a whole cell (index into tree_meshes): about two cells in three get the round shade tree, one
+# in six the umbrella tree and one in six coconut palms. One species per cell, picked from the cell's position, so a
+# 250 m patch reads as a grove instead of a mixed bag, and the cell stays a single draw call.
+static func species_for(k: Vector2i) -> int:
+	var h := absi((k.x * 73856093) ^ (k.y * 19349663)) % 6
+	return 0 if h < 4 else h - 3
 
 func cheb(a: Vector2i, b: Vector2i) -> int:
 	return maxi(absi(a.x - b.x), absi(a.y - b.y))
@@ -188,7 +196,7 @@ func _add_trees(root: Node3D, k: Vector2i) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = tree_mesh
+	mm.mesh = tree_meshes[species_for(k)]
 	mm.instance_count = idx.size()
 	for n in idx.size():
 		var t := idx[n] * 5
@@ -360,34 +368,6 @@ static func _prism(s: RoadMesh.Soup, base: Vector3, r: float, height: float, sid
 		var out := Vector3(cos((a0 + a1) * 0.5), 0, sin((a0 + a1) * 0.5))
 		s.quad(p0, p1, p1 + top, p0 + top, out, col)
 
-static func _make_tree() -> ArrayMesh:
-	var s := RoadMesh.Soup.new()
-	_prism(s, Vector3.ZERO, 0.22, 2.2, 5, Color(0.36, 0.26, 0.18))
-	var apex := Vector3(0, 6.2, 0)
-	var ring := 7
-	for k in ring:
-		var a0 := TAU * k / ring
-		var a1 := TAU * (k + 1) / ring
-		var p0 := Vector3(cos(a0) * 2.0, 1.8, sin(a0) * 2.0)
-		var p1 := Vector3(cos(a1) * 2.0, 1.8, sin(a1) * 2.0)
-		var out := Vector3(cos((a0 + a1) * 0.5), 0.45, sin((a0 + a1) * 0.5)).normalized()
-		var col := Color(0.24, 0.42, 0.20)
-		var front := (apex - p0).cross(p1 - p0)
-		var ia: int
-		var ib: int
-		var ic: int
-		if front.dot(out) >= 0.0:
-			ia = s.vert(p0, out, Vector2.ZERO, col)
-			ib = s.vert(p1, out, Vector2.ZERO, col)
-			ic = s.vert(apex, out, Vector2.ZERO, col)
-		else:
-			ia = s.vert(p0, out, Vector2.ZERO, col)
-			ib = s.vert(apex, out, Vector2.ZERO, col)
-			ic = s.vert(p1, out, Vector2.ZERO, col)
-		s.tri(ia, ib, ic)
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s.arrays())
-	return m
 
 static func _make_pole() -> ArrayMesh:
 	var s := RoadMesh.Soup.new()

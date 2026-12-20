@@ -14,6 +14,8 @@ const Spec = preload("res://core/vehicle_spec.gd")
 const Collision = preload("res://core/collision.gd")
 const Art = preload("res://art.gd")
 const CabHud = preload("res://cab_hud.gd")
+const CabInterior = preload("res://core/cab_interior.gd")
+const Horizon = preload("res://core/horizon.gd")
 const Controls = preload("res://core/controls.gd")
 
 const TOP_MPS := 25.0                 # game value for the truck's top speed (90 km/h), not a legal or manufacturer figure
@@ -48,6 +50,8 @@ var cam: Camera3D
 var sun: DirectionalLight3D
 var overlay: Control
 var dashboard: Control
+var cab3d := {}                     # the 3D cab interior (core/cab_interior.gd), a child of the camera
+var horizon := {}                   # distant hills and clouds that follow the camera (core/horizon.gd)
 var rear_frame: Control
 var cab_dash: Control
 var controls: Label
@@ -71,7 +75,8 @@ var load_error := ""
 var note := ""
 var ttl := 0.0
 var low := false
-var view := 0
+var view := 1                       # 0 chase (top) view, 1 driver's cab, 2 overhead: the road opens in the driver's seat
+var bench_view := 0                 # the view used while the 35 s test runs: 0 chase (the default), 1 cab (road_bench.gd -- cab)
 var rear := false
 var wet := false
 var perf_on := false
@@ -123,6 +128,7 @@ func _ready() -> void:
 	cam.far = 560.0
 	cam.near = 0.10
 	cam.current = true
+	cab3d = CabInterior.build(cam)
 	make_hud()
 	spawn("spawn_1")
 	refresh(0.0)
@@ -136,8 +142,18 @@ func _environment() -> void:
 	sun.shadow_enabled = false
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("a9d3e0")
+	# A sky gradient (deeper blue overhead, pale haze at the horizon) with the sun disc in the light's direction.
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("4b8cc8")
+	sky_mat.sky_horizon_color = Color("d6e5e3")
+	sky_mat.ground_horizon_color = Color("c9dde0")
+	sky_mat.ground_bottom_color = Color("a8b8b0")
+	sky_mat.sky_curve = 0.14
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.fog_sky_affect = 0.0
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("fff4e4")
 	env.ambient_light_energy = 0.62
@@ -149,6 +165,7 @@ func _environment() -> void:
 	env.fog_depth_curve = 1.4
 	we.environment = env
 	add_child(we)
+	horizon = Horizon.build(self)
 
 # ---------------------------------------------------------------- placing the truck
 # Puts the truck on a route at `s` metres from its start, facing along it, and loads the cells around it.
@@ -566,10 +583,12 @@ func refresh(dt: float) -> void:
 	truck.position = focus
 	truck.rotation = Vector3(vis_pitch, veh.yaw, 0.0)
 	art.set_pose(veh.pitch, veh.roll, veh.sag)
-	var which := 0 if running else view
+	var which := bench_view if running else view
 	var rear_now := rear and not running
 	truck.visible = which != 1 and not rear_now
 	dashboard.visible = which == 1 and not rear_now
+	cab3d["root"].visible = which == 1 and not rear_now
+	CabInterior.set_wheel(cab3d["wheel"], veh.wheel / veh.spec.lock_rad)
 	rear_frame.visible = rear_now
 	var v := veh.speed
 	var ack := veh.ackermann()
@@ -597,6 +616,7 @@ func refresh(dt: float) -> void:
 				cam.position = focus + Vector3(0, 70, 0.08)
 				cam.look_at(focus, Vector3.FORWARD)
 				cam.fov = 52.0
+	Horizon.follow(horizon, cam.position, gy, dt)
 	var kmh := absf(v) * 3.6
 	fps_label.text = "%d FPS     %.1f ms" % [int(Engine.get_frames_per_second()), last_ms]
 	info.text = "%s    B Test    G Res" % resolution_text()

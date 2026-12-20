@@ -2,6 +2,9 @@ extends RefCounted
 # All geometry is original. Fixed objects are grouped by mesh, material and size.
 # The collision world is built here from the same numbers as the scenery, so what you see is what you hit.
 const Collision = preload("res://core/collision.gd")
+const TruckModel = preload("res://core/truck_model.gd")
+const PropModels = preload("res://core/prop_models.gd")
+var tree_spots: Array = []          # [position, species] pairs gathered while the yard is laid out
 var mats := {}
 var batches := {}
 var root: Node3D
@@ -77,8 +80,17 @@ func build(parent: Node3D) -> Node3D:
 	sun.shadow_enabled = false
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("96d5e5")
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("4b8cc8")
+	sky_mat.sky_horizon_color = Color("dfe6dc")
+	sky_mat.ground_horizon_color = Color("ecd7af")
+	sky_mat.ground_bottom_color = Color("b9a98a")
+	sky_mat.sky_curve = 0.14
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.fog_sky_affect = 0.0
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("fff4e4")
 	env.ambient_light_energy = 0.63
@@ -101,9 +113,7 @@ func build(parent: Node3D) -> Node3D:
 			var z := i*22
 			cube(root,Vector3(side*22,5,z),Vector3(0.48,10.3,0.48),"53423a")
 			cube(root,Vector3(side*22,9.2,z),Vector3(4.0,0.2,0.24),"3f4146")
-			cube(root,Vector3(side*28,1.5,z+5),Vector3(0.65,3.3,0.69),"805341")
-			cube(root,Vector3(side*28,4.0,z+5),Vector3(4.7,3,4.7),"637d45" if i%2 else "476d50")
-			cube(root,Vector3(side*28,5.6,z+5),Vector3(3.1,1.2,3.1),"849649")
+			tree_spots.append([Vector3(side*28, 0.0, z+5), (i + (0 if side < 0 else 1)) % 3])
 			if i%3==0:
 				cube(root,Vector3(side*21,2.55,z-7),Vector3(9.5,5.3,12),"e2c49f")
 				cube(root,Vector3(side*21,5.5,z-7),Vector3(10.7,0.7,13.5),"c35734" if side<0 else "166e6d")
@@ -137,9 +147,29 @@ func build(parent: Node3D) -> Node3D:
 		cube(root,Vector3(-10,2.6,z),Vector3(0.16,5.2,0.16),"f2e2c4")
 		cube(root,Vector3(-10,4.9,z),Vector3(5.0,1.5,0.22),"196a68")
 		signboard(root,Vector3(-10,4.9,z+0.13),"YARD   B" if z>0 else ("SLOW" if z < -50 else "KEEP LEFT"),0.014)
+	plant_trees(tree_spots)
 	build_props()
 	bake()
 	return make_truck()
+
+# The yard's trees are the same low-polygon species as the road's (core/prop_models.gd), one MultiMesh per species.
+func plant_trees(spots: Array) -> void:
+	var meshes: Array = PropModels.trees()
+	for kind in meshes.size():
+		var list: Array = spots.filter(func(s: Array) -> bool: return s[1] == kind)
+		if list.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = meshes[kind]
+		mm.instance_count = list.size()
+		for j in list.size():
+			var sc := 0.9 + 0.12 * float(j % 3)
+			mm.set_instance_transform(j, Transform3D(Basis(Vector3.UP, j * 2.4) * Basis.from_scale(Vector3(sc, sc, sc)), list[j][0]))
+		var holder := MultiMeshInstance3D.new()
+		holder.multimesh = mm
+		holder.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(holder)
 
 func solid(id: String, x: float, z: float, hx: float, hz: float) -> void:
 	world.add_box(id, x, z, hx, hz)
@@ -152,22 +182,15 @@ func build_props() -> void:
 		solid("kerb_%d" % side, side * 14.8, 0.0, 0.225, 125.0)
 		solid("end_wall_%d" % side, 0.0, side * 125.0, 16.0, 0.24)
 	# Toll plaza Y1 at z = 0 (fictional). The booth islands sit either side of the truck lane.
-	for x in [0.0, -8.2]:
-		cube(root, Vector3(x, 0.14, 0.0), Vector3(1.8, 0.28, 7.0), "9ea49e")
-		cube(root, Vector3(x, 1.5, 0.0), Vector3(1.5, 2.4, 2.6), "e8dcc0")
-		cube(root, Vector3(x, 2.0, 0.0), Vector3(1.56, 0.7, 2.0), "27414f")
-		cube(root, Vector3(x, 0.36, 3.0), Vector3(1.8, 0.16, 0.5), "ffb62a")
-		cube(root, Vector3(x, 0.36, -3.0), Vector3(1.8, 0.16, 0.5), "ffb62a")
-		for z in [-2.6, 2.6]:
-			cube(root, Vector3(x, 3.7, z), Vector3(0.45, 7.0, 0.45), "53423a")
+	# The booths, drums, gantry and signal are one mesh from core/prop_models.gd; the collision boxes stay here.
+	var plaza := MeshInstance3D.new()
+	plaza.mesh = PropModels.toll_plaza()
+	plaza.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(plaza)
 	solid("toll_island_c", 0.0, 0.0, 0.9, 3.5)
 	solid("toll_island_l", -8.2, 0.0, 0.9, 3.5)
-	for z in [-2.6, 2.6]:
-		cube(root, Vector3(-4.1, 7.45, z), Vector3(10.9, 0.6, 0.7), "3f4146")
-	cube(root, Vector3(-4.1, 6.4, 2.45), Vector3(5.2, 1.0, 0.16), "124f50")
-	signboard(root, Vector3(-4.1, 6.4, 2.55), "TOLL    Y1", 0.014)
-	cube(root, Vector3(-4.1, 6.4, -2.45), Vector3(5.2, 1.0, 0.16), "124f50")
-	signboard(root, Vector3(-4.1, 6.4, -2.55), "TOLL    Y1", 0.014, true)
+	signboard(root, Vector3(-4.1, 6.35, 2.42), "TOLL    Y1", 0.014)
+	signboard(root, Vector3(-4.1, 6.35, -2.42), "TOLL    Y1", 0.014, true)
 	# Barrels, a parked van and a pallet stack: hard obstacles.
 	for b in [[10.5, -55.0], [11.4, -55.0], [10.9, -56.1]]:
 		cube(root, Vector3(b[0], 0.5, b[1]), Vector3(0.62, 1.0, 0.62), "2b5fa8")
@@ -229,52 +252,11 @@ func set_pose(pitch: float, roll: float, sag: float) -> void:
 	body.rotation.z = roll
 	body.position.y = -sag
 
+# The truck is built by core/truck_model.gd: a cab-over-engine rigid truck with an open body and a tarpaulin load.
 func make_truck() -> Node3D:
-	var t := Node3D.new()
-	root.add_child(t)
-	body = Node3D.new()
-	t.add_child(body)
-	cube(body,Vector3(0,0.76,0),Vector3(1.8,0.5,8.95),"25333e")
-	cube(body,Vector3(0,1.2,1.2),Vector3(2.5,0.32,6.5),"8d3924")
-	cube(body,Vector3(0,1.8,-3.3),Vector3(2.48,1.8,2.35),"d85229")
-	cube(body,Vector3(0,2.95,-3.3),Vector3(2.38,0.85,2.25),"1c4756")
-	cube(body,Vector3(0,3.45,-3.3),Vector3(2.55,0.21,2.5),"fff0be")
-	cube(body,Vector3(0,1.65,-4.495),Vector3(1.79,0.56,0.05),"142d39")
-	cube(body,Vector3(0,0.62,-4.56),Vector3(2.4,0.3,0.2),"2b3640")
-	cube(body,Vector3(1.18,0.62,0.0),Vector3(0.5,0.62,1.5),"6c7378")
-	for s in [-1,1]:
-		cube(body,Vector3(s*1.41,2.8,-4.0),Vector3(0.4,0.11,0.11),"182c36")
-		cube(body,Vector3(s*1.59,2.79,-4.0),Vector3(0.17,0.61,0.1),"274758")
-		cube(body,Vector3(s*1.23,2.29,-3.3),Vector3(0.05,0.14,2.4),"ffbf45")
-		cube(body,Vector3(s*0.98,1.26,-4.51),Vector3(0.36,0.3,0.08),"fff0b4")
-		cube(body,Vector3(s*0.87,0.98,4.47),Vector3(0.48,0.19,0.07),"fc4930")
-		for z in [-2.6,2.4]:
-			var hub := Node3D.new()
-			t.add_child(hub)
-			hub.position = Vector3(s*1.01,0.51,z)
-			wheels.append(hub)
-			for r in [0.51,0.29]:
-				var tire := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = r
-				cm.bottom_radius = r
-				cm.height = 0.42 if r>0.4 else 0.44
-				cm.radial_segments = 14
-				cm.material = paint("162430" if r>0.4 else "dec59c")
-				tire.mesh = cm
-				tire.rotation.z = PI/2
-				hub.add_child(tire)
-			cube(hub,Vector3(s*0.226,0,0),Vector3(0.02,0.48,0.05),"79564b")
-	freight = Node3D.new()
-	body.add_child(freight)
-	cube(freight,Vector3(0,2.48,1.2),Vector3(2.45,2.27,6.44),"14787a")
-	for z in range(-1,5):
-		cube(freight,Vector3(0,2.49,z),Vector3(2.49,2.30,0.06),"184356")
-	for s in [-1,1]:
-		cube(freight,Vector3(s*1.01,2.48,4.433),Vector3(0.052,2.2,0.06),"fff1c1")
-	cube(freight,Vector3(0,2.46,4.465),Vector3(1.95,0.81,0.04),"183845")
-	signboard(freight,Vector3(0,2.47,4.51),"HORN  OK",0.007)
-	cube(body,Vector3(0,0.88,4.492),Vector3(0.8,0.24,0.04),"f6b53a")
-	signboard(body,Vector3(0,0.89,4.521),"KA  01",0.0036)
-	return t
+	var m: Dictionary = TruckModel.build(root)
+	body = m["body"]
+	wheels.assign(m["wheels"])
+	freight = m["freight"]
+	return m["root"]
 

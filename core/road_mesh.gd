@@ -90,11 +90,15 @@ static func build_cell(map: RoadMap, cx: int, cz: int) -> Dictionary:
 	return {"key": key, "soups": soups, "obbs": obbs}
 
 # ---------------------------------------------------------------- terrain
+# The Deccan plateau in the dry season: straw-coloured grass with patches of red-brown soil, and green irrigated
+# fields in a few places. Game colours (linear numbers), not a survey of the land cover.
 static func ground_color(x: float, z: float, nrm: Vector3) -> Color:
 	var n1 := sin(x * 0.019 + 1.7) * sin(z * 0.023 + 0.3)
 	var n2 := sin(x * 0.071 + z * 0.043)
-	var t := clampf(0.5 + 0.35 * n1 + 0.15 * n2, 0.0, 1.0)
-	var c := Color(0.50, 0.55, 0.28).lerp(Color(0.58, 0.42, 0.27), t)
+	var n3 := sin(x * 0.0113 - z * 0.0171 + 2.0) * sin(z * 0.0097 + x * 0.0041)
+	var soil := clampf(0.5 + 0.45 * n1 + 0.15 * n2, 0.0, 1.0)
+	var c := Color(0.52, 0.43, 0.22).lerp(Color(0.40, 0.22, 0.13), smoothstep(0.55, 0.85, soil))
+	c = c.lerp(Color(0.20, 0.36, 0.10), clampf((n3 - 0.15) * 3.0, 0.0, 1.0) * 0.8)
 	return c * clampf(1.0 - (1.0 - nrm.y) * 2.0, 0.55, 1.0)
 
 static func _terrain(map: RoadMap, cx: int, cz: int, s: Soup) -> void:

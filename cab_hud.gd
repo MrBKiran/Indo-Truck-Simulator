@@ -1,8 +1,9 @@
 extends Control
-# Right-hand-drive cab overlay, drawn with 2D primitives only (no textures, no extra viewport).
+# Gauges for the right-hand-drive cab, drawn with 2D primitives only (no textures, no extra viewport), over the
+# 3D cab interior of core/cab_interior.gd (pillars, mirrors, dashboard, steering wheel).
 # The same script serves three layers, chosen by `layer` before the node is added:
-#   "frame": pillars, header, mirror housings, dash top and dial faces. Drawn once.
-#   "dash":  needles, lamps, digital speed and the steering wheel. Redrawn every frame the cab is shown.
+#   "frame": the dial faces on the instrument face. Drawn once.
+#   "dash":  needles, lamps and digital speed. Redrawn every frame the cab is shown.
 #   "rear":  the bezel shown while the rear-view action is held.
 # Coordinates are the 1280 x 720 design space; the parent scales them for the lower resolution.
 # Mirrors are frames only. Live mirror images would need a second camera and viewport, which this
@@ -14,8 +15,7 @@ const SPEEDO := Vector2(540, 604)
 const TACHO := Vector2(740, 604)
 const FUEL := Vector2(865, 606)
 const AXLE := Vector2(415, 606)
-const WHEEL_C := Vector2(640, 742)
-const WHEEL_R := Vector2(236, 108)
+const OY := -64.0                    # the gauges sit 64 px higher than the old drawn cab, so the 3D wheel has room below
 const START_DEG := 135.0
 const SWEEP_DEG := 270.0
 
@@ -81,28 +81,9 @@ func _lamp(pos: Vector2, label: String, on: bool, col: Color) -> void:
 
 # ------------------------------------------------------------------ static frame
 func _draw_frame() -> void:
-	var dark := Color("121a21")
-	var mid := Color("1d2831")
-	# Header and pillars. The right one is nearer the driver, so it looks thicker.
-	draw_rect(Rect2(0, 0, 1280, 30), dark)
-	draw_rect(Rect2(0, 30, 1280, 3), Color("0b1116"))
-	draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(74, 0), Vector2(34, 548), Vector2(0, 548)]), dark)
-	draw_colored_polygon(PackedVector2Array([Vector2(1280, 0), Vector2(1128, 0), Vector2(1196, 548), Vector2(1280, 548)]), dark)
-	# Mirror housings and arms.
-	for mx in [84.0, 1136.0]:
-		draw_line(Vector2(mx + (-10.0 if mx < 640.0 else 76.0), 300), Vector2(mx + (-24.0 if mx < 640.0 else 90.0), 330), Color("0b1116"), 6.0)
-		draw_rect(Rect2(mx, 196, 66, 168), Color("0b1116"))
-		draw_rect(Rect2(mx + 5, 201, 56, 158), Color("2b4450"))
-		draw_rect(Rect2(mx + 5, 201, 56, 40), Color("3d6070"))
-	# Dash top, lip and body.
-	draw_colored_polygon(PackedVector2Array([Vector2(0, 566), Vector2(300, 532), Vector2(980, 532), Vector2(1280, 566), Vector2(1280, 720), Vector2(0, 720)]), mid)
-	draw_polyline(PackedVector2Array([Vector2(0, 566), Vector2(300, 532), Vector2(980, 532), Vector2(1280, 566)]), Color("34444f"), 3.0)
-	# Passenger side: glove box and vents.
-	draw_rect(Rect2(70, 604, 250, 84), Color("25323c"))
-	draw_rect(Rect2(70, 604, 250, 84), Color("0b1116"), false, 2.0)
-	for i in 4:
-		draw_rect(Rect2(110 + i * 54, 570, 40, 7), Color("0b1116"))
-	# Instrument cluster housing and dial faces.
+	# The cab itself (pillars, mirrors, dashboard, steering wheel) is 3D now: see core/cab_interior.gd.
+	# This layer only draws the dial faces, on the instrument face that the 3D cab leaves for them.
+	draw_set_transform(Vector2(0, OY))
 	draw_rect(Rect2(372, 534, 540, 120), Color("0a1014"))
 	_dial_face(SPEEDO, 46.0, 120.0, 10.0, 2, "km/h")
 	_dial_face(TACHO, 46.0, 30.0, 5.0, 1, "x100 rpm", 28.0)
@@ -112,11 +93,10 @@ func _draw_frame() -> void:
 	_dial_face(AXLE, 27.0, 1.2, 0.2, 5, "", 1.0)
 	_text(AXLE + Vector2(0, 40), "REAR AXLE", 10, Color("8fb3a9"), 70.0)
 	_text(FUEL + Vector2(0, 40), "FUEL", 10, Color("8fb3a9"), 50.0)
-	# Right door edge.
-	draw_rect(Rect2(1196, 548, 84, 172), Color("182229"))
 
 # ------------------------------------------------------------------ dynamic dash
 func _draw_dash() -> void:
+	draw_set_transform(Vector2(0, OY))
 	var kmh: float = st["kmh"]
 	_needle(SPEEDO, 46.0, kmh / 120.0, Color("ffb349"))
 	_needle(TACHO, 46.0, float(st["rpm"]) / 3000.0, Color("ffb349"))
@@ -136,26 +116,6 @@ func _draw_dash() -> void:
 	_lamp(Vector2(598, y), "LOAD", st["overload"], Color("ff6b4d"))
 	_lamp(Vector2(654, y), "FUEL", float(st["fuel"]) < 0.15, Color("ffb349"))
 	_lamp(Vector2(710, y), "DMG", float(st["damage"]) > 0.35, Color("e0463a"))
-	_draw_wheel()
-
-func _draw_wheel() -> void:
-	var rot := float(st["wheel"]) * deg_to_rad(150.0)
-	var rim := PackedVector2Array()
-	var inner := PackedVector2Array()
-	for i in 49:
-		var a := TAU * i / 48.0
-		rim.append(WHEEL_C + Vector2(cos(a) * WHEEL_R.x, sin(a) * WHEEL_R.y))
-		inner.append(WHEEL_C + Vector2(cos(a) * (WHEEL_R.x - 9.0), sin(a) * (WHEEL_R.y - 4.0)))
-	draw_polyline(rim, Color("0c1217"), 20.0)
-	draw_polyline(inner, Color("27343d"), 3.0)
-	# Three spokes in a T (left, right, down). Unlike an even Y, this shows how far the wheel has turned.
-	for base in [PI, 0.0, PI * 0.5]:
-		var a: float = rot + base
-		draw_line(WHEEL_C, WHEEL_C + Vector2(cos(a) * (WHEEL_R.x - 6.0), sin(a) * (WHEEL_R.y - 3.0)), Color("0c1217"), 26.0)
-	# A bright band at the 12 o'clock point shows how far the wheel is turned.
-	var m := rot - PI * 0.5
-	draw_line(WHEEL_C + Vector2(cos(m) * (WHEEL_R.x - 14.0), sin(m) * (WHEEL_R.y - 6.0)),
-		WHEEL_C + Vector2(cos(m) * (WHEEL_R.x + 10.0), sin(m) * (WHEEL_R.y + 4.0)), Color("ffb349"), 6.0)
 
 # ------------------------------------------------------------------ rear view bezel
 func _draw_rear() -> void:
