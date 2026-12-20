@@ -29,6 +29,8 @@ No Python, Blender, .NET, map download or internet connection is needed to play.
 
 The game starts in the practice yard. Press **N** to go to the NH 48 road and **N** again to come back.
 
+The screen is clean by default: the title, FPS, speed, wallet and controls panels are hidden, and only a small "H Show the info panels" reminder, short event messages (loading, tolls, damage) and the map credit remain. Press **H** whenever you want the panels; the yard's job instructions and your wallet are in them. **F3** still shows the frame-time panel on its own, and the **B** test turns the panels on while it runs because its countdown is in them. In the driver's seat the speedometer and gauges are on the dashboard anyway.
+
 | Keyboard | Controller (standard pad) | Action |
 | --- | --- | --- |
 | W / Up | Right trigger | Throttle |
@@ -38,6 +40,7 @@ The game starts in the practice yard. Press **N** to go to the NH 48 road and **
 | Space | B | Parking brake |
 | C | Right bumper | Chase, right-hand cab and overhead views |
 | Z (hold) | Left bumper | Rear view |
+| H | Left stick click | Show or hide the info panels (title, heading, speed, wallet, controls, FPS) |
 | N | | Switch between the yard and the NH 48 road |
 | F3 | | Frame-time monitor |
 | F4 | | Wet or dry road |
@@ -131,7 +134,7 @@ godot --path . --script res://tools/road_bench.gd -- highway cab   # from the dr
 
 ### What was measured
 
-Measured on 2026-12-21, after the look pass, on the development laptop: Intel Core i7-6500U, Intel HD Graphics 520, 11.9 GB RAM, Windows 10, Godot 4.8 Compatibility renderer (which on this PC runs through ANGLE and Direct3D 11). Vsync is off, so frame rate is not capped. The runs went one after another with nothing else started by me; I did not record the power plan or what else was open this time. The target is 30 fps; every run below is far above it, but **the scenes are small and this laptop's numbers have swung a lot between sessions**, so read them as a range, not a promise. "Chase" is the top view the benchmark always used; "cab" is the driver's-seat view the road now opens in (`-- cab`).
+Measured on 2026-12-21, after the look pass, on the development laptop: Intel Core i7-6500U, Intel HD Graphics 520, 11.9 GB RAM, Windows 10, Godot 4.8 Compatibility renderer (which on this PC runs through ANGLE and Direct3D 11). Vsync is off, so frame rate is not capped. The runs went one after another with nothing else started by me; I did not record the power plan or what else was open this time. The target is 30 fps; every run below is far above it, but **the scenes are small and this laptop's numbers have swung a lot between sessions**, so read them as a range, not a promise. "Chase" is the top view the benchmark always used; "cab" is the driver's-seat view the road now opens in (`-- cab`). The test always runs with the info panels shown; the game now hides them by default, which should cost a little less, but I have not measured that.
 
 | Scene | Resolution | Runs: avg fps | Median ms | p99 ms | Worst frame ms | Frames over 33 ms |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -162,7 +165,7 @@ Use `-Godot <path>` if the console executable is not on your PATH. It runs:
 * `tests.gd`, the starter's 17 checks.
 * `tests_phase1.gd`, 131 checks: axle overload, cargo-dependent acceleration, braking distance, steering, collision, ledger idempotence, duplicate delivery payment, duplicate toll deduction, owner and employee accounts, save and load integrity, real-distance against compressed-distance timing, input actions and the yard scene.
 * `tests_phase2.gd`, 105 checks on the compiled map: data contract and licences, tampering refusal, ground and left-hand traffic, bridge decks and the road beneath, gradients, routing (including hairpin-aware missed-turn routes), mesh winding and seams, the collision grid against brute force, driving both carriageways end to end, the junction and the dhaba, impacts with the median, a closure and a parapet, streaming and the road scene's keys.
-* `tests_look.gd`, 43 checks on the look pass: the mesh builder, the truck (triangle budget, size envelope, hub positions, tyre size, a detailed rear, no inside-out triangles), the 3D cab and its steering wheel, the three tree species and their per-cell choice, the toll plaza (nothing under 3.6 m that the truck could not collide with) and the horizon backdrop, plus the cab views in both scenes.
+* `tests_look.gd`, 52 checks on the look pass: the mesh builder, the truck (triangle budget, size envelope, hub positions, tyre size, a detailed rear, no inside-out triangles), the 3D cab and its steering wheel, the three tree species and their per-cell choice, the toll plaza (nothing under 3.6 m that the truck could not collide with) and the horizon backdrop, the cab views in both scenes, and the H key for the info panels.
 * `acceptance.py` (7) and `acceptance_phase1.py` (5): independent reference calculations that use no game code.
 * `tools/map/` Python tests (34): geodesy, DEM and alignment helpers, and the pipeline itself (the compiler is run twice and must produce identical bytes, the shipped map must equal a fresh compile, and tampered input must be refused). The compile tests are skipped, not passed, when the raw downloads are not present.
 

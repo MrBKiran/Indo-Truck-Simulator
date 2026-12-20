@@ -37,6 +37,9 @@ var task_top: Label
 var perf_label: Label
 var perf_panel: Control
 var bottom_nodes: Array[Control] = []
+var hud: Control                    # the info panels as a group; hidden until H (or while the 35 s test runs)
+var hud_on := false                 # what H toggles
+var hud_hint: Label                 # the small reminder in the bottom left corner
 var note := ""
 var ttl := 0.0
 var low := false
@@ -124,29 +127,39 @@ func make_hud() -> void:
 	rear_frame.layer = "rear"
 	overlay.add_child(rear_frame)
 	rear_frame.visible = false
-	panel(overlay,20,18,446,85,"102c37f2")
-	panel(overlay,20,18,6,85,"ffb349")
-	caption(overlay,41,25,398,25,"INDO TRUCK SIMULATOR    /    PRACTICE YARD",15,"ffbf5c")
-	job_label = caption(overlay,41,48,420,43,"",24,"fff7df")
-	panel(overlay,480,18,490,85,"102c37ee")
-	status = caption(overlay,494,20,466,26,"",17,"dce9e5")
-	loadline = caption(overlay,494,44,466,24,"",15,"9fd8c9")
-	task_top = caption(overlay,494,68,466,28,"",15,"fffaea")
-	panel(overlay,990,18,270,85,"102c37ee")
-	fps_label = caption(overlay,1009,23,235,35,"",19,"71e1cb",true)
-	info = caption(overlay,1009,58,235,30,"",15,"dce9e5",true)
+	# The info panels (title, job, wallet, speed, controls) sit in one group that H shows and hides. They start hidden
+	# so the yard fills the screen; the 35 s test turns them on while it runs, because its countdown is in them.
+	hud = Control.new()
+	overlay.add_child(hud)
+	hud.size = overlay.size
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.visible = false
+	panel(hud,20,18,446,85,"102c37f2")
+	panel(hud,20,18,6,85,"ffb349")
+	caption(hud,41,25,398,25,"INDO TRUCK SIMULATOR    /    PRACTICE YARD",15,"ffbf5c")
+	job_label = caption(hud,41,48,420,43,"",24,"fff7df")
+	panel(hud,480,18,490,85,"102c37ee")
+	status = caption(hud,494,20,466,26,"",17,"dce9e5")
+	loadline = caption(hud,494,44,466,24,"",15,"9fd8c9")
+	task_top = caption(hud,494,68,466,28,"",15,"fffaea")
+	panel(hud,990,18,270,85,"102c37ee")
+	fps_label = caption(hud,1009,23,235,35,"",19,"71e1cb",true)
+	info = caption(hud,1009,58,235,30,"",15,"dce9e5",true)
 	perf_panel = panel(overlay,990,108,270,96,"102c37ee")
 	perf_label = caption(perf_panel,10,4,254,88,"",13,"b9ddd3")
 	perf_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	perf_panel.visible = false
-	bottom_nodes.append(panel(overlay,22,582,1236,114,"112b36f5"))
-	bottom_nodes.append(panel(overlay,22,582,1236,3,"42cfb2"))
-	meter = caption(overlay,42,591,283,53,"",28,"ffbf5c")
-	task = caption(overlay,325,590,910,52,"",20,"fffaea")
-	controls = caption(overlay,40,640,1200,47,"",16,"c5e5e0",true)
+	bottom_nodes.append(panel(hud,22,582,1236,114,"112b36f5"))
+	bottom_nodes.append(panel(hud,22,582,1236,3,"42cfb2"))
+	meter = caption(hud,42,591,283,53,"",28,"ffbf5c")
+	task = caption(hud,325,590,910,52,"",20,"fffaea")
+	controls = caption(hud,40,640,1200,47,"",16,"c5e5e0",true)
 	bottom_nodes.append(meter)
 	bottom_nodes.append(task)
 	bottom_nodes.append(controls)
+	hud_hint = caption(overlay,22,698,320,20,"H   Show the info panels",12,"e8f2ef")
+	hud_hint.add_theme_color_override("font_outline_color",Color("12212d"))
+	hud_hint.add_theme_constant_override("outline_size",4)
 	banner = caption(overlay,175,121,930,49,"",20,"fff7d1",true)
 	banner.add_theme_color_override("font_outline_color",Color("12212d"))
 	banner.add_theme_constant_override("outline_size",7)
@@ -227,6 +240,10 @@ func act(action: String) -> void:
 			perf_panel.visible = perf_on
 			if perf_on:
 				update_perf_panel()
+		"hud":
+			hud_on = not hud_on
+			hud.visible = hud_on or running
+			hud_hint.text = "H   Hide the info panels" if hud_on else "H   Show the info panels"
 		"wet":
 			wet = not wet
 			drive.veh.set_surface(wet)
@@ -433,6 +450,7 @@ func refresh(dt: float) -> void:
 	if rear_now and ttl <= 0.0:
 		banner.text = "REAR VIEW    /    release Z to return"
 	var in_cab := which == 1 and not rear_now
+	hud.visible = hud_on or running
 	for n in bottom_nodes:
 		n.visible = not in_cab
 	if running:
@@ -445,7 +463,7 @@ func refresh(dt: float) -> void:
 		loadline.text = ""
 		task_top.text = ""
 		return
-	controls.text = "W Drive   S Brake   A/D Steer   R Reverse   Space Park   C View   Z Rear   , . Load position   K Save   L Load   F3 Perf   N Road   Tab Reset   Esc Exit"
+	controls.text = "W Drive   S Brake   A/D Steer   R Reverse   Space Park   C View   Z Rear   , . Load position   K Save   L Load   H Panels   F3 Perf   N Road   Tab Reset   Esc Exit"
 	var gear: String = "P" if drive.parked else ("R" if drive.reverse else "D")
 	meter.text = "%s    %02d km/h" % [gear,roundi(absf(v)*3.6)]
 	update_status()

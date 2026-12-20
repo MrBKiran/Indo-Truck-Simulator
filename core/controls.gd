@@ -3,7 +3,8 @@ extends RefCounted
 # gameplay code only asks for action names. install() is safe to call more than once.
 # Keyboard keys match the starter's letters (logical keycodes). Controller layout (standard pad):
 #   RT throttle, LT brake, left stick steer, Y reverse, B park brake, A interact, RB camera,
-#   LB rear view (hold), D-pad left/right move cargo, D-pad up/down save/load, Back reset, Start exit.
+#   LB rear view (hold), D-pad left/right move cargo, D-pad up/down save/load, Back reset, Start exit,
+#   left-stick click (H) shows or hides the info panels.
 
 # name -> {"keys": [...], "buttons": [...], "axes": [[axis, sign], ...], "dead": float}
 const TABLE := {
@@ -25,6 +26,7 @@ const TABLE := {
 	"bench": {"keys": [KEY_B]},
 	"resolution": {"keys": [KEY_G]},
 	"perf": {"keys": [KEY_F3]},
+	"hud": {"keys": [KEY_H], "buttons": [JOY_BUTTON_LEFT_STICK]},
 	"wet": {"keys": [KEY_F4]},
 	"quit": {"keys": [KEY_ESCAPE], "buttons": [JOY_BUTTON_START]},
 	# Road scene (Phase 2). The yard ignores everything below except "scene".
@@ -39,7 +41,7 @@ const TABLE := {
 
 # Actions handled as one-shot presses. The analogue ones (throttle, brake, steering) are polled.
 const PRESS_ACTIONS := ["reverse", "park", "interact", "camera", "cargo_forward", "cargo_back",
-	"save", "load", "load_auto", "reset", "bench", "resolution", "perf", "wet", "quit",
+	"save", "load", "load_auto", "reset", "bench", "resolution", "perf", "hud", "wet", "quit",
 	"scene", "spawn_1", "spawn_2", "spawn_3", "autopilot", "road_load", "credits"]
 
 static func install() -> void:
