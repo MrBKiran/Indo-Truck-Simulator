@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "map_id": "nh48_sira_pilot",
+  "note": "Fictional game content laid on the compiled NH 48 pilot. Positions are edge ids plus metres along that edge, so they follow the map if it is recompiled. No site here is a surveyed place, a real company or a legal toll.",
+  "represented_km": 120,
+  "start_day_of_year": 43,
+  "start_minute": 480,
+  "route": { "from": "n1718821676", "to": "n1718821877", "note": "Depot A access road to Depot B access road, the legal route the pilot is scaled against" },
+  "start": { "via": ["n1718821676", "n11885770040"], "s": 22.0 },
+  "depots": {
+    "A": {
+      "name": "DEPOT A",
+      "edge": "w261416224_4", "station_m": 128.0, "half_len_m": 8.5, "half_w_m": 3.4,
+      "side": 1, "building_offset_m": 13.0,
+      "approach_node": "n11885770040", "bay_rule": "depot"
+    },
+    "B": {
+      "name": "DEPOT B",
+      "edge": "w290366477_13", "station_m": 72.0, "half_len_m": 8.5, "half_w_m": 3.4,
+      "side": 1, "building_offset_m": 13.0,
+      "approach_node": "n2670324872", "bay_rule": "depot"
+    }
+  },
+  "fuel": {
+    "name": "FUEL STATION (fictional)",
+    "edge": "w261416224_8a", "station_m": 46.0, "half_len_m": 7.0, "half_w_m": 3.4,
+    "side": 1, "building_offset_m": 11.0, "bay_rule": "service",
+    "price_paise_per_l": 9000
+  },
+  "dhaba": { "bay_rule": "service" },
+  "gates": [
+    { "id": "T1N", "plaza": "T1", "edge": "nb_01", "station_m": 430.0 },
+    { "id": "T2N", "plaza": "T2", "edge": "nb_02", "station_m": 520.0 },
+    { "id": "T1S", "plaza": "T1", "mirror_of": "T1N", "edges": ["sb_00", "sb_01"] },
+    { "id": "T2S", "plaza": "T2", "mirror_of": "T2N", "edges": ["sb_00", "sb_01"] }
+  ],
+  "offers": [
+    { "id": "spares", "job": "nh48_spares", "from": "A", "to": "B" },
+    { "id": "cement", "job": "nh48_cement", "from": "A", "to": "B" },
+    { "id": "onions", "job": "nh48_onions", "from": "A", "to": "B" },
+    { "id": "steel_return", "job": "nh48_steel_return", "from": "B", "to": "A" },
+    { "id": "empty_return", "job": "", "from": "B", "to": "A" }
+  ]
+}

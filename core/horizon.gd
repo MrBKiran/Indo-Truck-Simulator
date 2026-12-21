@@ -40,7 +40,9 @@ static func build(parent: Node3D) -> Dictionary:
 		var t1 := Vector3(sin(a1) * HILL_R, h1, -cos(a1) * HILL_R)
 		hills.quad(b0, b1, m1, m0, inward, HAZE.lerp(HILL_FAR, 0.5))
 		hills.quad(m0, m1, t1, t0, inward, HILL_FAR.lerp(HILL_TOP, float(i % 3) * 0.25))
-	root.add_child(_node(hills, _flat_material()))
+	var hill_mat := _flat_material()
+	var cloud_mat := _flat_material()
+	root.add_child(_node(hills, hill_mat))
 	var clouds_root := Node3D.new()
 	root.add_child(clouds_root)
 	var cl := MeshKit.new()
@@ -55,8 +57,13 @@ static func build(parent: Node3D) -> Dictionary:
 			var off := Vector3((j - 1) * size * 0.7, rng.randf() * 6.0, rng.randf_range(-0.3, 0.3) * size)
 			cl.blob(centre + off, Vector3(size * (0.8 + 0.3 * rng.randf()), size * 0.2, size * 0.55), 7, 3, Color("f3f7f6"), i * 3 + j, 0.1)
 	cl.bake_light(Vector3(0.3, -0.9, -0.3), 0.72)
-	clouds_root.add_child(_node(cl, _flat_material()))
-	return {"root": root, "clouds": clouds_root}
+	clouds_root.add_child(_node(cl, cloud_mat))
+	return {"root": root, "clouds": clouds_root, "hill_mat": hill_mat, "cloud_mat": cloud_mat}
+
+# Tints the hills and clouds for the time of day and weather: white keeps the daytime colours, darker blues are night.
+static func set_tint(h: Dictionary, hills: Color, clouds: Color) -> void:
+	(h["hill_mat"] as StandardMaterial3D).albedo_color = hills
+	(h["cloud_mat"] as StandardMaterial3D).albedo_color = clouds
 
 # Keeps the backdrop centred on the camera and lets the clouds drift slowly round it.
 static func follow(h: Dictionary, cam_pos: Vector3, ground_y: float, dt: float) -> void:

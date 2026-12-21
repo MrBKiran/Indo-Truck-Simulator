@@ -26,6 +26,7 @@ var stats := {"built": 0, "freed": 0, "max_apply_ms": 0.0, "apply_ms_total": 0.0
 var tree_meshes: Array = []           # three species, see prop_models.gd; one is used for a whole cell
 var pole_mesh: ArrayMesh
 var tree_mat: StandardMaterial3D
+var sites = null                      # core/road_sites.gd: the depots, fuel station and toll gantries streamed with the cells
 
 func setup(map_in: RoadMap, world_in: Collision) -> void:
 	map = map_in
@@ -175,6 +176,8 @@ func _apply(r: Dictionary) -> void:
 	for b in r["obbs"]:
 		world.add_obb(b["id"], b["cx"], b["cz"], b["hx"], b["hz"], b["yaw"], b["y0"], b["y1"])
 		ids.append(b["id"])
+	if sites != null:
+		ids.append_array(sites.populate(root, k, world))          # depots, fuel station, toll gantries: built and freed with the cell
 	cell_boxes[k] = ids
 	loaded[k] = root
 	stats["built"] += 1
@@ -190,7 +193,7 @@ func _free(k: Vector2i) -> void:
 	stats["freed"] += 1
 
 func _add_trees(root: Node3D, k: Vector2i) -> void:
-	var idx := map.cell_slot(k, "trees")
+	var idx := _outside_sites(map.cell_slot(k, "trees"), 5, true)
 	if idx.is_empty():
 		return
 	var mm := MultiMesh.new()
@@ -211,8 +214,27 @@ func _add_trees(root: Node3D, k: Vector2i) -> void:
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(inst)
 
+# The indices of `idx` whose tree or pole is not inside a site (see core/road_sites.gd). Trees are stored five numbers
+# apiece in map.trees, poles as one Vector3 each in map.poles.
+func _outside_sites(idx: PackedInt32Array, stride: int, is_tree: bool) -> PackedInt32Array:
+	if sites == null:
+		return idx
+	var out := PackedInt32Array()
+	for i in idx:
+		var x: float
+		var z: float
+		if is_tree:
+			x = map.trees[int(i) * stride]
+			z = map.trees[int(i) * stride + 2]
+		else:
+			x = map.poles[int(i)].x
+			z = map.poles[int(i)].z
+		if not sites.keeps_out(x, z):
+			out.append(i)
+	return out
+
 func _add_poles(root: Node3D, k: Vector2i) -> void:
-	var idx := map.cell_slot(k, "poles")
+	var idx := _outside_sites(map.cell_slot(k, "poles"), 1, false)
 	if idx.is_empty():
 		return
 	var mm := MultiMesh.new()

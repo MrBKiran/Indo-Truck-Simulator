@@ -23,6 +23,7 @@ var done := false
 var cross_track := 0.0        # metres to the right of the path (negative = left)
 var max_cross := 0.0
 var end_speed := 0.0
+var speed_cap := INF          # set by the caller each step: the fastest the road ahead (a slower vehicle in the lane) allows
 
 func start(v: Vehicle, plan: Dictionary, stop_at_end := true) -> void:
 	veh = v
@@ -145,7 +146,7 @@ func command() -> Dictionary:
 	var alpha := atan2(d.dot(r), d.dot(f))
 	var delta := atan(2.0 * veh.spec.wheelbase_m * sin(alpha) / maxf(d.length(), 0.5))
 	var steer := clampf(delta / veh.steer_lock(veh.speed), -1.0, 1.0)
-	var want := target_speed(p)
+	var want := minf(target_speed(p), speed_cap)
 	var thr := 0.0
 	var brk := 0.0
 	if v < want - 0.3:

@@ -3,7 +3,10 @@
   "policy_version": 1,
   "note": "All prices, fees and jobs are fictional game values. Money is stored as integer paise (1 INR = 100 paise).",
   "cargo": {
-    "crated_spares": { "name": "Crated spare parts", "kg": 8000, "cg_height_m": 1.9 }
+    "crated_spares": { "name": "Crated spare parts", "kg": 8000, "cg_height_m": 1.9 },
+    "cement_bags": { "name": "Cement bags", "kg": 9000, "cg_height_m": 1.6 },
+    "onions": { "name": "Onions in sacks", "kg": 6000, "cg_height_m": 1.9 },
+    "steel_bars": { "name": "Steel bars", "kg": 8500, "cg_height_m": 1.2 }
   },
   "jobs": {
     "yard_tutorial": {
@@ -15,6 +18,50 @@
       "load_minutes": 25,
       "unload_minutes": 20,
       "bay_rule": "tutorial"
+    },
+    "nh48_spares": {
+      "name": "Crated spares, Depot A to Depot B",
+      "cargo": "crated_spares",
+      "mode": "employee",
+      "driver_fee_paise": 90000,
+      "owner_revenue_paise": 800000,
+      "load_minutes": 25,
+      "unload_minutes": 20,
+      "bay_rule": "depot",
+      "due_minutes": 300
+    },
+    "nh48_cement": {
+      "name": "Cement bags, Depot A to Depot B",
+      "cargo": "cement_bags",
+      "mode": "employee",
+      "driver_fee_paise": 80000,
+      "owner_revenue_paise": 720000,
+      "load_minutes": 30,
+      "unload_minutes": 25,
+      "bay_rule": "depot",
+      "due_minutes": 360
+    },
+    "nh48_onions": {
+      "name": "Onions (perishable), Depot A to Depot B",
+      "cargo": "onions",
+      "mode": "employee",
+      "driver_fee_paise": 70000,
+      "owner_revenue_paise": 540000,
+      "load_minutes": 20,
+      "unload_minutes": 15,
+      "bay_rule": "depot",
+      "due_minutes": 210
+    },
+    "nh48_steel_return": {
+      "name": "Steel bars, Depot B back to Depot A",
+      "cargo": "steel_bars",
+      "mode": "employee",
+      "driver_fee_paise": 75000,
+      "owner_revenue_paise": 650000,
+      "load_minutes": 30,
+      "unload_minutes": 25,
+      "bay_rule": "depot",
+      "due_minutes": 300
     }
   },
   "tolls": {
@@ -25,14 +72,30 @@
       "rearm_m": 15.0,
       "vehicle_class": "rigid_2axle",
       "fictional": true
+    },
+    "T1": {
+      "name": "Toll plaza T1 (fictional)",
+      "fee_paise": 18000,
+      "vehicle_class": "rigid_2axle",
+      "fictional": true
+    },
+    "T2": {
+      "name": "Toll plaza T2 (fictional)",
+      "fee_paise": 22000,
+      "vehicle_class": "rigid_2axle",
+      "fictional": true
     }
   },
   "bay_rules": {
     "tutorial": { "heading_tol_deg": 10.0, "max_speed_mps": 0.2, "dwell_s": 0.0 },
-    "standard": { "heading_tol_deg": 5.0, "max_speed_mps": 0.2, "dwell_s": 2.0 }
+    "standard": { "heading_tol_deg": 5.0, "max_speed_mps": 0.2, "dwell_s": 2.0 },
+    "depot": { "heading_tol_deg": 8.0, "max_speed_mps": 0.2, "dwell_s": 1.5 },
+    "service": { "heading_tol_deg": 14.0, "max_speed_mps": 0.2, "dwell_s": 1.0 }
   },
   "operating_costs": {
     "diesel_paise_per_l": 9000,
-    "service_reserve_paise_per_km": 300
+    "service_reserve_paise_per_km": 300,
+    "meal_paise": 12000,
+    "meal_minutes": 20
   }
 }

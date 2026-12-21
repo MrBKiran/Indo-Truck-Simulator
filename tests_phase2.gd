@@ -764,8 +764,13 @@ func test_scene() -> void:
 	await process_frame
 	check(r.map.ok and r.veh != null and r.stream.loaded.size() >= 9, "the road scene starts, loads the map and the nine cells around the truck")
 	var start: Vector2 = r.veh.pos
-	check(r.veh.forward_vec(r.veh.yaw).y < -0.9, "it starts facing north on the northbound carriageway")
-	check(String(r.road_label.text) == "NH 48 toward Chitradurga" and String(r.status.text).begins_with("Heading N"), "the HUD names the road and the heading (%s / %s)" % [r.road_label.text, r.status.text])
+	# Phase 3: the game now opens at Depot A, on its quiet access road, facing north (it used to open on the carriageway).
+	check(r.veh.forward_vec(r.veh.yaw).y < -0.9, "it starts facing north on Depot A's road")
+	check(bool(r.ground["road"]) and String(r.road_label.text) != "" and String(r.status.text).begins_with("Heading N"), "the HUD names the road and the heading (%s / %s)" % [r.road_label.text, r.status.text])
+	key(r, KEY_1)
+	r.refresh(0.0)
+	check(String(r.road_label.text) == "NH 48 toward Chitradurga", "key 1 still puts the truck on the northbound carriageway (%s)" % r.road_label.text)
+	start = r.veh.pos
 	check(String(r.credit_label.text).contains("OpenStreetMap contributors"), "the OpenStreetMap credit is always on screen")
 	check(not r.credits_panel.visible, "the credits panel starts closed")
 	key(r, KEY_F1)
@@ -797,6 +802,7 @@ func test_scene() -> void:
 	key(r, KEY_SPACE)
 	check(not r.veh.parked, "Space releases it")
 	key(r, KEY_1)
+	r.traffic.set_density("off")                # this check is about the road and the autopilot; traffic has its own tests
 	# Autopilot through the scene's own physics step, 20 s of game time.
 	key(r, KEY_X)
 	check(r.ap_on, "X starts the autopilot")

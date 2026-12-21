@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "note": "Game values for ambient traffic on the two carriageways. Not traffic-survey data: the mix and the speeds are tuned for play on a low-end PC.",
+  "density": { "off": 0.0, "low": 4.0, "medium": 8.0, "high": 14.0 },
+  "default_density": "medium",
+  "lane_left_off_m": [3.5, 0.0, -3.5],
+  "tick_hz": 30.0,
+  "headway_s": 1.4,
+  "min_gap_m": 3.0,
+  "kinds": {
+    "car": { "share": 34, "len": 4.2, "wid": 1.75, "kmh": [68, 88], "accel": 1.5, "decel": 2.2, "lanes": [1, 2], "prefer": 1 },
+    "suv": { "share": 8, "len": 4.7, "wid": 1.85, "kmh": [70, 92], "accel": 1.6, "decel": 2.3, "lanes": [1, 2], "prefer": 1 },
+    "bike": { "share": 16, "len": 2.0, "wid": 0.8, "kmh": [50, 68], "accel": 2.0, "decel": 3.0, "lanes": [0, 1], "prefer": 0 },
+    "auto": { "share": 6, "len": 2.7, "wid": 1.4, "kmh": [36, 46], "accel": 0.9, "decel": 2.0, "lanes": [0], "prefer": 0 },
+    "bus": { "share": 10, "len": 11.0, "wid": 2.5, "kmh": [58, 72], "accel": 0.9, "decel": 1.8, "lanes": [0, 1], "prefer": 0 },
+    "truck": { "share": 20, "len": 8.6, "wid": 2.5, "kmh": [46, 60], "accel": 0.7, "decel": 1.6, "lanes": [0, 1], "prefer": 0 },
+    "tractor": { "share": 3, "len": 4.8, "wid": 1.9, "kmh": [18, 26], "accel": 0.5, "decel": 1.5, "lanes": [0], "prefer": 0 },
+    "van": { "share": 3, "len": 5.2, "wid": 1.9, "kmh": [58, 72], "accel": 1.1, "decel": 2.0, "lanes": [0, 1], "prefer": 0 }
+  }
+}

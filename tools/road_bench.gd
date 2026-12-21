@@ -1,6 +1,7 @@
 extends SceneTree
 # Windowed benchmark driver for the Phase 2 road. Run WITH a display (not --headless):
 #   Godot_v4.8-stable_win64_console.exe --path <project> --script res://tools/road_bench.gd -- [low] [highway] [cab]
+#                                                                                              [traffic=low|medium|high] [scene=night|rain]
 # It opens the road scene, waits until the cells around the truck are loaded, optionally switches to 960x540
 # (key G), then runs the scene's own 35 s test (5 s warm-up + 30 s measured, automatic driving). "junction"
 # (default) drives through the slip road and the dhaba; "highway" cruises along the northbound carriageway.
@@ -26,6 +27,12 @@ func run() -> void:
 	root.add_child(r)
 	if "cab" in args:
 		r.bench_view = 1                  # measure from the driver's seat instead of the chase view
+	# Phase 3 options. The default test is the Phase 2 one: dry 10:30 sun, no traffic, so the numbers stay comparable.
+	for a: String in args:
+		if a.begins_with("traffic="):
+			r.bench_traffic = a.substr(8)         # off | low | medium | high
+		elif a.begins_with("scene="):
+			r.bench_scene = a.substr(6)           # day | night | rain
 	for i in 45:
 		await process_frame
 	if low:
@@ -71,7 +78,7 @@ func run() -> void:
 		psum += p
 		pmax = maxf(pmax, p)
 	var nd := maxi(r.bench_draw.size(), 1)
-	print("RESULT scene=", which, " mode=", "540p" if low else "720p", " frames=", n,
+	print("RESULT scene=", which, " mode=", "540p" if low else "720p", " traffic=", r.bench_traffic, " sky=", r.bench_scene, " frames=", n,
 		" avg_fps=%.1f" % (1000.0 * n / maxf(sum, 0.001)),
 		" median_ms=%.1f p95_report=[%s] p99_ms=%.1f max_ms=%.1f over33ms=%d over50ms=%d" % [med, r.report, p99, mx, over33, over50])
 	print("RENDER draw_calls_avg=%.0f draw_calls_max=%.0f primitives_avg=%.0f primitives_max=%.0f static_mem_mb=%.0f" % [

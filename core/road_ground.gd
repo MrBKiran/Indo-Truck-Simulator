@@ -28,12 +28,13 @@ static func sample(map: RoadMap, veh: Vehicle) -> Dictionary:
 	}
 
 # Updates ref_y, slope, grip and the governor from the ground. Call once per physics step, after Vehicle.step.
-static func apply(map: RoadMap, veh: Vehicle, wet: bool, top_mps: float) -> Dictionary:
+static func apply(map: RoadMap, veh: Vehicle, wet: bool, top_mps: float, wetness := -1.0) -> Dictionary:
 	var g := sample(map, veh)
 	veh.ref_y = float(g["y"])
 	veh.ref_edge = int(g["edge"]) if bool(g["road"]) else -1
 	veh.grade = float(g["grade"])
-	var base := veh.spec.mu_wet if wet else veh.spec.mu_dry
+	# `wetness` (0 dry to 1 wet, from the weather) blends the two friction values; without it the on/off flag decides.
+	var base := lerpf(veh.spec.mu_dry, veh.spec.mu_wet, clampf(wetness, 0.0, 1.0)) if wetness >= 0.0 else (veh.spec.mu_wet if wet else veh.spec.mu_dry)
 	var on := bool(g["road"])
 	veh.mu = base if on else base * OFF_ROAD_GRIP
 	veh.speed_limit = top_mps if on else OFF_ROAD_MPS

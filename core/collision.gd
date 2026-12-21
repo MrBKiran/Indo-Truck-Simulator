@@ -70,6 +70,24 @@ func add_obb(id: String, cx: float, cz: float, hx: float, hz: float, yaw: float,
 	var f := Vector2(-sin(yaw), -cos(yaw))
 	_push({"id": id, "cx": cx, "cz": cz, "hx": hx, "hz": hz, "soft": false, "ux": f, "uz": Vector2(-f.y, f.x), "y0": y0, "y1": y1, "r": 0.0})
 
+# Moves an oriented box that was added with add_obb (traffic). Cheaper than remove and add: no search of the list.
+func move_obb(id: String, cx: float, cz: float, yaw: float, y0: float = -INF, y1: float = INF) -> void:
+	if not _index.has(id):
+		return
+	var b: Dictionary = _index[id]
+	var in_sync := _grid_n == boxes.size()
+	if in_sync:
+		_unregister(b)
+	var f := Vector2(-sin(yaw), -cos(yaw))
+	b["cx"] = cx
+	b["cz"] = cz
+	b["ux"] = f
+	b["uz"] = Vector2(-f.y, f.x)
+	b["y0"] = y0
+	b["y1"] = y1
+	if in_sync:
+		_register(b)
+
 func remove_box(id: String) -> bool:
 	if not _index.has(id):
 		return false
