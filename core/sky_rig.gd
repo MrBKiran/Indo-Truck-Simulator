@@ -169,6 +169,10 @@ func apply(minutes: float, start_doy: int, wx: Dictionary, cam_pos: Vector3) -> 
 	var fog: Color = dn["fog_color"]
 	var air := Color(clampf(fog.r / HAZE_DAY.r, 0.0, 1.0), clampf(fog.g / HAZE_DAY.g, 0.0, 1.0), clampf(fog.b / HAZE_DAY.b, 0.0, 1.0))
 	var haze := Color(String(region["haze"])) * air
+	var mist := clampf(float(wx.get("mist", 0.0)) * 1.5, 0.0, 0.85)     # mist is water, not dust: it takes the sunrise colour only weakly
+	if mist > 0.0:
+		var grey := 0.35 * haze.r + 0.4 * haze.g + 0.25 * haze.b
+		haze = haze.lerp(Color(grey * 0.98, grey * 1.02, grey * 1.07) * 1.12, mist)
 	_set_sky(dn, cloud, haze)
 	sun.light_color = dn["light_color"]
 	sun.light_energy = float(dn["light_energy"]) * 1.9
@@ -187,7 +191,7 @@ func apply(minutes: float, start_doy: int, wx: Dictionary, cam_pos: Vector3) -> 
 	RenderingServer.global_shader_parameter_set("sun_rgb", _v(sun.light_color) * sun.light_energy)
 	RenderingServer.global_shader_parameter_set("haze_d", Vector4(env.fog_depth_begin, env.fog_depth_end, env.fog_depth_curve, 1.0 if sun.shadow_enabled else 0.0))
 	if not horizon.is_empty():
-		Horizon.set_tint(horizon, air)
+		Horizon.set_tint(horizon, air, clampf((520.0 - float(wx.get("visibility_m", 520.0))) / 300.0, 0.0, 1.0))
 	Look.set_air(float(wx.get("wetness", 0.0)), float(dn["night"]))
 	var r := float(wx.get("rain", 0.0))
 	rain.visible = r > 0.03

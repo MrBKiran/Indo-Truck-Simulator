@@ -52,9 +52,8 @@ static func skyline(style: String, scale: float, a: float, row: int) -> float:
 static func build(parent: Node3D, region := {}) -> Dictionary:
 	var root := Node3D.new()
 	parent.add_child(root)
-	var m := MeshKit.material(1.0)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.disable_fog = true
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/hills.gdshader")
 	var mi := MeshInstance3D.new()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.material_override = m
@@ -100,9 +99,13 @@ static func reshape(h: Dictionary, region: Dictionary) -> void:
 				kit.i.append_array([p, p + 1, p + m + 1, p, p + m + 1, p + m])
 	(h["hills"] as MeshInstance3D).mesh = kit.to_mesh(null)
 
-# Tints the hills for the time of day and weather: white keeps the daytime colours, darker blues are night.
-static func set_tint(h: Dictionary, hills: Color) -> void:
-	(h["hill_mat"] as StandardMaterial3D).albedo_color = hills
+# Tints the hills for the time of day (white keeps the daytime colours, darker blues are night) and hides them behind mist
+# or rain: veil 0 is clear air, 1 hides them completely.
+static func set_tint(h: Dictionary, hills: Color, veil := 0.0) -> void:
+	var c := hills.srgb_to_linear()
+	var m: ShaderMaterial = h["hill_mat"]
+	m.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
+	m.set_shader_parameter("veil", veil)
 
 # Keeps the backdrop centred on the camera.
 static func follow(h: Dictionary, cam_pos: Vector3, ground_y: float, _dt: float) -> void:

@@ -51,11 +51,44 @@ def resample(poly, step):
     return [point_at(poly, cum, total * i / n)[0] for i in range(n + 1)]
 
 
+INDEX_FROM = 400                 # polylines at least this long get a spatial index (they must not be edited afterwards)
+INDEX_BIN = 80.0
+_indexed = {}
+
+
+def _candidates(poly, p):
+    """Segment numbers, in order, that can hold the point of a long polyline closest to p."""
+    entry = _indexed.get(id(poly))
+    if entry is None:
+        cells = {}
+        for i in range(len(poly) - 1):
+            a, b = poly[i], poly[i + 1]
+            for cx in range(int(math.floor(min(a[0], b[0]) / INDEX_BIN)), int(math.floor(max(a[0], b[0]) / INDEX_BIN)) + 1):
+                for cy in range(int(math.floor(min(a[1], b[1]) / INDEX_BIN)), int(math.floor(max(a[1], b[1]) / INDEX_BIN)) + 1):
+                    cells.setdefault((cx, cy), []).append(i)
+        entry = (poly, cells)            # holding the list keeps its id from being reused
+        _indexed[id(poly)] = entry
+    cells = entry[1]
+    cx, cy = int(math.floor(p[0] / INDEX_BIN)), int(math.floor(p[1] / INDEX_BIN))
+    found, ring, last = set(), 0, None
+    while last is None or ring <= last:
+        for x in range(cx - ring, cx + ring + 1):
+            step = 1 if abs(x - cx) == ring else max(2 * ring, 1)
+            for y in range(cy - ring, cy + ring + 1, step):
+                found.update(cells.get((x, y), ()))
+        if found and last is None:       # a hit in ring r is at most (r + 1) * 1.42 bins away: look that far too
+            last = int(math.ceil((ring + 1) * 1.4143)) + 1
+        ring += 1
+        if ring > 400:
+            return range(len(poly) - 1)
+    return sorted(found)
+
+
 def nearest(poly, p, cum=None):
     """(distance, station, point) of the closest point of the polyline to p."""
     cum = cum or cumulative(poly)
     best = (1e18, 0.0, poly[0])
-    for i in range(len(poly) - 1):
+    for i in (_candidates(poly, p) if len(poly) >= INDEX_FROM else range(len(poly) - 1)):
         a, b = poly[i], poly[i + 1]
         dx, dy = b[0] - a[0], b[1] - a[1]
         l2 = dx * dx + dy * dy

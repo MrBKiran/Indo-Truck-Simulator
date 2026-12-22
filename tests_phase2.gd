@@ -437,7 +437,7 @@ func test_mesher() -> void:
 				indices_ok = indices_ok and idx >= 0 and idx < s.v.size()
 			for v in s.v:
 				finite_ok = finite_ok and is_finite(v.x) and is_finite(v.y) and is_finite(v.z)
-			var is_surface: bool = nm == "terrain" or String(nm).begins_with("road|")
+			var is_surface: bool = nm in ["terrain", "bank"] or String(nm).begins_with("road|")
 			for t in s.i.size() / 3:
 				var a := s.v[s.i[3 * t]]
 				var b := s.v[s.i[3 * t + 1]]
@@ -498,7 +498,7 @@ func test_collision() -> void:
 			count += 1
 			finite = finite and is_finite(b["cx"]) and is_finite(b["cz"]) and b["hx"] > 0.0 and b["hz"] > 0.0 and is_finite(b["yaw"])
 			world.add_obb(b["id"], b["cx"], b["cz"], b["hx"], b["hz"], b["yaw"], b["y0"], b["y1"])
-	var kinds := {"par": 0, "med": 0, "bld": 0, "closure": 0}
+	var kinds := {"par": 0, "med": 0, "bld": 0, "closure": 0, "wall": 0}
 	for id in ids:
 		kinds[String(id).split("|")[0]] += 1
 	check(finite and ids.size() == count and world.boxes.size() == count, "%d collision boxes, ids unique, all finite" % count)
@@ -758,6 +758,7 @@ func key(r, code: int) -> void:
 func test_scene() -> void:
 	Controls.install()
 	var r = load("res://road.tscn").instantiate()
+	r.map_dir = "res://map/nh48_sira/"          # the 3.65 km pilot: these checks and views know its places
 	root.add_child(r)
 	r.set_physics_process(false)
 	r.set_process(false)

@@ -39,6 +39,8 @@ var rng := RandomNumberGenerator.new()
 var player_pos := Vector2(1.0e6, 1.0e6)
 var stats := {"ticks": 0, "lane_changes": 0, "respawns": 0, "hits": 0, "max_ms": 0.0}
 var error := ""
+var window_m := 0.0                    # above 0 (long map): only the stretch this far either side of the player has traffic
+var towns: Array = []                  # two-way town roads with their own traffic, from the job file
 var _acc := 0.0
 var _next_id := 1
 var _by_box := {}
@@ -46,8 +48,10 @@ var _shares: Array = []
 var _share_total := 0.0
 
 # ---------------------------------------------------------------- setup
-func setup(map: RoadMap, seed_in: int, density: String = "") -> bool:
+func setup(map: RoadMap, seed_in: int, density: String = "", opts: Dictionary = {}) -> bool:
 	error = ""
+	window_m = float(opts.get("window_m", 0.0))
+	towns = opts.get("towns", [])
 	var d := Data.load_json("res://data/traffic.json")
 	if not d["ok"]:
 		error = String(d["error"])
@@ -75,6 +79,15 @@ func setup(map: RoadMap, seed_in: int, density: String = "") -> bool:
 			error = "no route along %s" % c[2]
 			return false
 		chains.append(ch)
+	for tw: Dictionary in towns:
+		for dir in 2:
+			var nodes: Array = tw["nodes"]
+			var ch := _build_chain(map, String(nodes[dir]), String(nodes[1 - dir]), String(tw["name"]))
+			if ch.is_empty():
+				error = "no route along %s" % tw["name"]
+				return false
+			ch["town"] = tw
+			chains.append(ch)
 	rng.seed = seed_in
 	set_density(density if density != "" else String(cfg["default_density"]))
 	return true
@@ -121,6 +134,8 @@ func set_density(name: String) -> void:
 	density_name = name
 	density_per_km = float(cfg["density"][name])
 	for ci in chains.size():
+		if window_m > 0.0:                               # filled around the player as soon as it is known where that is
+			continue
 		var want := int(roundf(density_per_km * float(chains[ci]["len"]) / 1000.0))
 		var tries := 0
 		var have := 0
@@ -128,6 +143,86 @@ func set_density(name: String) -> void:
 			tries += 1
 			if _spawn(ci, rng.randf() * (float(chains[ci]["len"]) - 40.0) + 10.0, false):
 				have += 1
+
+func lat_of(ch: Dictionary, lane: int) -> float:
+	return float(ch["town"].get("lat_m", 1.8)) if ch.has("town") else float(lane_lat[lane])
+
+func _lane_for(ch: Dictionary, kd: Dictionary) -> int:
+	return 0 if ch.has("town") else int(kd["lanes"][rng.randi() % (kd["lanes"] as Array).size()])
+
+func _speed_for(ch: Dictionary, kd: Dictionary) -> float:
+	var v := rng.randf_range(float(kd["kmh"][0]), float(kd["kmh"][1])) / 3.6
+	return minf(v, float(ch["town"]["kmh"]) / 3.6 * rng.randf_range(0.8, 1.1)) if ch.has("town") else v
+
+func _kind_for(ch: Dictionary) -> String:
+	if not ch.has("town") or rng.randf() < 0.4:
+		return _pick_kind()
+	return ["bike", "bike", "bike", "auto", "auto", "car", "van"][rng.randi() % 7]
+
+# Long map: how many vehicles a chain keeps near the player, and where along it they may appear.
+func _want(ch: Dictionary) -> int:
+	var per_km := density_per_km
+	if ch.has("town"):
+		per_km *= float(ch["town"]["density"]) / 8.0
+	return int(roundf(per_km * minf(2.0 * window_m, float(ch["len"])) / 1000.0))
+
+# Fills the stretch round the player at once: at the start, and after the truck was put down somewhere else.
+func _fill(ci: int, s0: float) -> void:
+	var ch: Dictionary = chains[ci]
+	var have := 0
+	for v: Dictionary in vehicles:
+		if int(v["chain"]) == ci:
+			if bool(v["alive"]) and absf(float(v["s"]) - s0) > window_m:
+				_retire(v)
+			have += 1
+	var lo := maxf(s0 - window_m, 10.0)
+	var hi := minf(s0 + window_m, float(ch["len"]) - 30.0)
+	for v: Dictionary in vehicles:
+		if int(v["chain"]) == ci and not bool(v["alive"]):
+			_place(v, ci, rng.randf_range(lo, hi), 60.0, 0.9)
+	var tries := 0
+	while have < _want(ch) and tries < 200:
+		tries += 1
+		if _spawn(ci, rng.randf_range(lo, hi), false):
+			have += 1
+
+# Brings a retired vehicle back on the road at `s`, as a new one. False when that spot is taken or too close to the player.
+func _place(v: Dictionary, ci: int, s: float, clear_m: float, speed_k: float) -> bool:
+	var ch: Dictionary = chains[ci]
+	var kind := _kind_for(ch)
+	var kd: Dictionary = kinds[kind]
+	var lane := _lane_for(ch, kd)
+	var lat := lat_of(ch, lane)
+	var cp := _chain_point(ch, s, lat, int(ch["hint"]))
+	var at := Vector2(cp["p"].x, cp["p"].z)
+	if at.distance_to(player_pos) < clear_m or not _spot_free(ci, s, lat, float(kd["len"]), float(kd["wid"]), 25.0):
+		return false
+	var vdes := _speed_for(ch, kd)
+	v.merge({"kind": kind, "lane": lane, "lat": lat, "lat_to": lat, "s": s, "seg": int(cp["i"]), "v": vdes * speed_k, "vdes": vdes, "len": float(kd["len"]),
+		"wid": float(kd["wid"]), "hold": 0.0, "variant": rng.randi() % 6, "at": at, "alive": true}, true)
+	if world != null:
+		world.remove_box(String(v["box"]))
+		_add_box(v)
+	return true
+
+# Long map: a retired vehicle comes back at the edge of the stretch, slow ones ahead of the player and fast ones behind.
+func _respawn_edge(v: Dictionary, h: float) -> void:
+	v["wait"] = float(v["wait"]) - h
+	if float(v["wait"]) > 0.0:
+		return
+	v["wait"] = 0.5
+	var ci := int(v["chain"])
+	var ch: Dictionary = chains[ci]
+	if bool(ch.get("far", true)):
+		return
+	var s0 := float(ch["s0"])
+	var s := s0 + window_m * (0.93 if rng.randf() < 0.62 else -0.93)
+	if s < 6.0:
+		s = 6.0
+	elif s > float(ch["len"]) - 40.0:
+		s = maxf(s0 - window_m * 0.93, 6.0)
+	if _place(v, ci, s, FAR_M, 0.9):
+		stats["respawns"] = int(stats["respawns"]) + 1
 
 func _clear_vehicles() -> void:
 	if world != null:
@@ -152,22 +247,20 @@ func _spot_free(ci: int, s: float, lat: float, ln: float, wd: float, margin: flo
 	return true
 
 func _spawn(ci: int, s: float, at_entry: bool) -> bool:
-	var kind := _pick_kind()
-	var kd: Dictionary = kinds[kind]
-	var lanes: Array = kd["lanes"]
-	var lane := int(lanes[rng.randi() % lanes.size()])
-	var lat := float(lane_lat[lane])
 	var ch: Dictionary = chains[ci]
+	var kind := _kind_for(ch)
+	var kd: Dictionary = kinds[kind]
+	var lane := _lane_for(ch, kd)
+	var lat := lat_of(ch, lane)
 	if not _spot_free(ci, s, lat, float(kd["len"]), float(kd["wid"]), 28.0):
 		return false
-	var p := _chain_point(ch, s, 0)
+	var p := _chain_point(ch, s, 0, int(ch["hint"]))
 	if Vector2(p["p"].x, p["p"].z).distance_to(player_pos) < 60.0:
 		return false
-	var kmh_range: Array = kd["kmh"]
-	var vdes := rng.randf_range(float(kmh_range[0]), float(kmh_range[1])) / 3.6
+	var vdes := _speed_for(ch, kd)
 	var v := {"id": _next_id, "box": "ai_%d" % _next_id, "kind": kind, "chain": ci, "lane": lane, "lat": lat, "lat_to": lat,
 		"s": s, "v": vdes * (0.4 if at_entry else 0.9), "vdes": vdes, "len": float(kd["len"]), "wid": float(kd["wid"]),
-		"seg": 0, "hold": 0.0, "variant": rng.randi() % 6, "alive": true, "lc_t": rng.randf() * 1.2, "wait": 0.0, "at": Vector2(p["p"].x, p["p"].z)}
+		"seg": int(p["i"]), "hold": 0.0, "variant": rng.randi() % 6, "alive": true, "lc_t": rng.randf() * 1.2, "wait": 0.0, "at": Vector2(p["p"].x, p["p"].z)}
 	_next_id += 1
 	vehicles.append(v)
 	_by_box[v["box"]] = v
@@ -179,6 +272,8 @@ func _add_box(v: Dictionary) -> void:
 		return
 	var ps := pose(v)
 	var p: Vector3 = ps["p"]
+	if Vector2(p.x, p.z).distance_squared_to(player_pos) > BOX_RADIUS_M * BOX_RADIUS_M:
+		return                                   # too far to touch; _sync_boxes adds it when the player comes near
 	world.add_obb(String(v["box"]), p.x, p.z, float(v["len"]) * 0.5, float(v["wid"]) * 0.5, float(ps["yaw"]), p.y - 0.5, p.y + 3.6)
 
 # ---------------------------------------------------------------- geometry
@@ -208,7 +303,9 @@ func pose(v: Dictionary) -> Dictionary:
 	var cp := _chain_point(ch, s, float(v["lat"]), int(v["seg"]))
 	v["seg"] = int(cp["i"])
 	var t: Vector2 = cp["t"]
-	return {"p": cp["p"], "yaw": atan2(-t.x, -t.y), "t": t}
+	var half := float(v["len"]) * 0.36                                  # front and rear axle: the body follows the slope of the road
+	var rise := (_chain_point(ch, s + half, 0.0, int(v["seg"]))["p"] as Vector3).y - (_chain_point(ch, s - half, 0.0, int(v["seg"]))["p"] as Vector3).y
+	return {"p": cp["p"], "yaw": atan2(-t.x, -t.y), "t": t, "pitch": atan2(rise, half * 2.0)}
 
 # Nearest point of a chain to a plan position: {"s", "lat", "t", "d"}.
 func project(ci: int, q: Vector2) -> Dictionary:
@@ -216,7 +313,17 @@ func project(ci: int, q: Vector2) -> Dictionary:
 	var pts: PackedVector3Array = ch["pts"]
 	var best := _scan(ch, q, maxi(int(ch["hint"]) - 30, 0), mini(int(ch["hint"]) + 30, pts.size() - 2))
 	# Far from the line the whole of it is searched, unless the last search was close by: then the answer is close by too.
-	if float(best["d"]) > 14.0 and (not ch.has("q") or (ch["q"] as Vector2).distance_squared_to(q) > 100.0):
+	if window_m > 0.0:
+		# On a long chain the nearest point is followed from one place to the next; only a jump searches all of it.
+		if not ch.has("q") or (ch["q"] as Vector2).distance_squared_to(q) > 40000.0:
+			best = _scan(ch, q, 0, pts.size() - 2)
+		else:
+			var guard := 0
+			while guard < 12 and int(best["i"]) != int(ch["hint"]) and absi(int(best["i"]) - int(ch["hint"])) >= 30:
+				guard += 1
+				ch["hint"] = int(best["i"])
+				best = _scan(ch, q, maxi(int(ch["hint"]) - 30, 0), mini(int(ch["hint"]) + 30, pts.size() - 2))
+	elif float(best["d"]) > 14.0 and (not ch.has("q") or (ch["q"] as Vector2).distance_squared_to(q) > 100.0):
 		best = _scan(ch, q, 0, pts.size() - 2)
 	ch["q"] = q
 	ch["hint"] = int(best["i"])
@@ -242,7 +349,7 @@ func _scan(ch: Dictionary, q: Vector2, lo: int, hi: int) -> Dictionary:
 # ---------------------------------------------------------------- simulation
 # `pl`: {"pos": Vector2, "yaw": float, "speed": float, "hw": half width, "hl": half length}.
 func step(dt: float, pl: Dictionary) -> void:
-	if vehicles.is_empty():
+	if vehicles.is_empty() and (window_m <= 0.0 or density_per_km <= 0.0):
 		return
 	player_pos = pl["pos"]
 	_acc += dt
@@ -270,6 +377,19 @@ func _tick(h: float, pl: Dictionary) -> void:
 			ch["pp"] = {"valid": on, "s": float(pr["s"]), "lat": float(pr["lat"]),
 				"v": float(pl["speed"]) * f.dot(pr["t"]), "hw": float(pl["hw"]), "hl": float(pl["hl"])}
 			ch["skip"] = 7 if float(pr["d"]) > 45.0 else 0
+			if window_m > 0.0:
+				var was := float(ch.get("s0", INF))
+				var far := float(pr["d"]) > window_m
+				if not far and (bool(ch.get("far", true)) or absf(was - float(pr["s"])) > 200.0):
+					_fill(ci, float(pr["s"]))
+				ch["s0"] = float(pr["s"])
+				ch["far"] = far
+				if far:
+					for v: Dictionary in vehicles:
+						if int(v["chain"]) == ci and bool(v["alive"]):
+							_retire(v)
+		if window_m > 0.0 and bool(ch.get("far", true)):
+			continue
 		var order: Array = []
 		for v: Dictionary in vehicles:
 			if int(v["chain"]) == ci and bool(v["alive"]):
@@ -286,11 +406,14 @@ func _tick(h: float, pl: Dictionary) -> void:
 			else:
 				v["s"] += v["v"] * h
 		for v: Dictionary in order:
-			if float(v["s"]) > float(ch["len"]) - 8.0:
+			if float(v["s"]) > float(ch["len"]) - 8.0 or (window_m > 0.0 and absf(float(v["s"]) - float(ch["s0"])) > window_m):
 				_retire(v)
 	for v: Dictionary in vehicles:
 		if not bool(v["alive"]):
-			_try_respawn(v, h)
+			if window_m > 0.0:
+				_respawn_edge(v, h)
+			else:
+				_try_respawn(v, h)
 	_sync_boxes()
 	stats["max_ms"] = maxf(float(stats["max_ms"]), float(Time.get_ticks_usec() - t0) / 1000.0)
 
@@ -355,7 +478,7 @@ func _lane_free(v: Dictionary, order: Array, ch: Dictionary, lat: float) -> bool
 	return true
 
 func _consider_lane_change(v: Dictionary, order: Array, ch: Dictionary, gap: float, vl: float) -> void:
-	if float(v["hold"]) > 0.0 or absf(float(v["lat"]) - float(v["lat_to"])) > 0.3:
+	if ch.has("town") or float(v["hold"]) > 0.0 or absf(float(v["lat"]) - float(v["lat_to"])) > 0.3:
 		return
 	var kd: Dictionary = kinds[v["kind"]]
 	var lanes: Array = kd["lanes"]
@@ -443,7 +566,15 @@ func _sync_boxes() -> void:
 		var p: Vector3 = cp["p"]
 		v["seg"] = int(cp["i"])
 		v["at"] = Vector2(p.x, p.z)
-		if world == null or Vector2(p.x, p.z).distance_squared_to(player_pos) > r2:
+		if world == null:
+			continue
+		# Only vehicles near the player have a box. One that drives away must take its box off the road: a box left where
+		# it was last moved is an invisible wall for the player.
+		if Vector2(p.x, p.z).distance_squared_to(player_pos) > r2:
+			world.remove_box(String(v["box"]))
+			continue
+		if not world.has_box(String(v["box"])):
+			_add_box(v)
 			continue
 		var t: Vector2 = cp["t"]
 		world.move_obb(String(v["box"]), p.x, p.z, atan2(-t.x, -t.y), p.y - 0.5, p.y + 3.6)

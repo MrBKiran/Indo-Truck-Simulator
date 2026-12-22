@@ -372,6 +372,7 @@ func test_scenes() -> void:
 	y.queue_free()
 	await process_frame
 	var r = load("res://road.tscn").instantiate()
+	r.map_dir = "res://map/nh48_sira/"          # the 3.65 km pilot: these checks and views know its places
 	root.add_child(r)
 	r.set_physics_process(false)
 	r.set_process(false)

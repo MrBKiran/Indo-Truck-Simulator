@@ -14,6 +14,7 @@ const REACH := 190.0
 
 var views: Array = []                              # {"vp", "cam", "mats", "side"}
 var truck: Node3D
+var size := 1.0                      # the truck's drawn size; the mirrors of a small one sit lower and closer
 var frame := 0
 var level := -1
 
@@ -42,6 +43,12 @@ func setup(scene: Node3D, truck_in: Node3D, mirrors: Array) -> void:
 		views.append({"vp": vp, "cam": cam, "mats": m["mats"], "side": 1.0 if bool(m["right"]) else -1.0})
 
 # Call every frame. `showing` is true in the driver's seat.
+# Another truck under the driver.
+func set_truck(t: Node3D, size_in: float) -> void:
+	truck = t
+	size = size_in
+	set_layer(truck, TRUCK_LAYER)
+
 func update(main: Camera3D, showing: bool, hide_truck: bool) -> void:
 	main.cull_mask = 0xFFFFF & ~TRUCK_LAYER if hide_truck else 0xFFFFF
 	var want := int(Look.q()["mirrors"])
@@ -61,7 +68,7 @@ func update(main: Camera3D, showing: bool, hide_truck: bool) -> void:
 		var w: Dictionary = views[(frame / n) % views.size()]
 		var side: float = w["side"]
 		var cam: Camera3D = w["cam"]
-		cam.global_transform = truck.global_transform * Transform3D(Basis(Vector3.UP, PI + side * 0.085) * Basis(Vector3.RIGHT, -0.075), Vector3(side * 1.60, 2.75, -4.15))
+		cam.global_transform = truck.global_transform * Transform3D(Basis(Vector3.UP, PI + side * 0.085) * Basis(Vector3.RIGHT, -0.075), Vector3(side * 1.60, 2.75, -4.15) * size)
 		(w["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 		for mat: ShaderMaterial in w["mats"]:
 			mat.set_shader_parameter("live", 1.0)

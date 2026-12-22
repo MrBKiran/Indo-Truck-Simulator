@@ -5,7 +5,18 @@ extends RefCounted
 #
 # Game frame: x east, y up, z south. Left of travel along a direction (tx, tz) is (tz, -tx).
 
-const DIR := "res://map/nh48_sira/"
+const DIR := "res://map/nh48_sira/"                  # the 3.65 km pilot (Phase 2), kept for its tests
+var aprons: Array = []               # oriented rectangles {"c", "f", "hl", "hw"} of depot yards (core/road_run.gd fills it)
+
+func on_apron(p: Vector2) -> bool:
+	for a: Dictionary in aprons:
+		var d: Vector2 = p - a["c"]
+		var f: Vector2 = a["f"]
+		if absf(d.dot(f)) <= float(a["hl"]) and absf(d.x * -f.y + d.y * f.x) <= float(a["hw"]):
+			return true
+	return false
+
+const LONG_DIR := "res://map/nh48_sira_30km/"        # NH 48 past Sira (Phase 4), what the road scene opens
 const SEG_MUL := 100000
 const SEG_PAD := 1.5
 const END_CAP_COST_M := 0.3            # see surface(): a hit past a segment's end is worth less than one beside it
@@ -27,6 +38,14 @@ var t_step := 10.0
 var t_nx := 0
 var t_nz := 0
 var t_h := PackedFloat32Array()
+# A long corridor keeps land only in the cells near a road: 25 x 25 heights per cell, one cell after another in t_h.
+var land_side := 0                     # 0: t_h is one solid rectangle (the pilot)
+var land_cols := 0
+var land_rows := 0
+var land_slot := PackedInt32Array()    # cell -> place in t_h (in cells), -1 where there is no land
+var land_near := PackedInt32Array()    # cell -> itself, or the nearest cell that has land
+var land_c0 := Vector2i.ZERO
+var tree_range := {}                   # Vector2i cell -> Vector2i(first tree, count), long corridors only
 
 # Road graph.
 var edges: Array = []              # Dictionary per edge, see _load_edges
@@ -41,6 +60,18 @@ var median_gap := PackedFloat32Array()
 var median_bridge := PackedByteArray()          # 1 where the median lies between the two decks of a bridge
 var buildings: Array = []
 var poles := PackedVector3Array()
+var pole_yaw := PackedFloat32Array()      # direction of the line at each pole
+var pole_wire := PackedByteArray()        # 1 when a wire runs back to the pole before it in the list
+var places: Array = []                    # mapped towns and villages: {"name", "kind", "at": Vector2}
+var pylon_at := PackedVector3Array()      # high-voltage towers at their mapped positions, with the same two columns as the poles
+var pylon_yaw := PackedFloat32Array()
+var pylon_wire := PackedByteArray()
+var islands: Array = []                   # raised medians of divided streets: PackedVector3Array points and PackedFloat32Array half widths
+var at_node := {}                         # node id -> PackedInt32Array of every edge that starts or ends there, streets included
+var forks := {}                           # node id -> true where three or more roads meet
+var street_ends := {}                     # end of a residential street that is on no route node -> Vector3
+var street_cells := {}                    # Vector2i cell -> Array of ids in `street_ends`
+var fork_cells := {}                      # Vector2i cell -> Array of node ids in `forks`
 var trees := PackedFloat32Array()  # five floats per tree: x, y, z, scale, variant
 var signs: Array = []
 var closures: Array = []
@@ -81,17 +112,24 @@ func load_map(dir: String = DIR) -> bool:
 	t_step = float(t["step"])
 	t_nx = int(t["nx"])
 	t_nz = int(t["nz"])
-	var hc: Array = t["h_cm"]
-	if hc.size() != t_nx * t_nz or t_nx < 2 or t_nz < 2:
-		return _fail("terrain grid has the wrong size")
-	t_h.resize(hc.size())
-	for i in hc.size():
-		t_h[i] = float(hc[i]) * 0.01
+	trees = PackedFloat32Array()
+	land_side = 0
+	tree_range = {}
+	if d.has("land"):
+		if not _load_land(dir, d["land"]):
+			return false
+	else:
+		var hc: Array = t["h_cm"]
+		if hc.size() != t_nx * t_nz or t_nx < 2 or t_nz < 2:
+			return _fail("terrain grid has the wrong size")
+		t_h.resize(hc.size())
+		for i in hc.size():
+			t_h[i] = float(hc[i]) * 0.01
 	nodes.clear()
 	for id in d["nodes"]:
 		var n: Dictionary = d["nodes"][id]
 		nodes[id] = Vector3(float(n["x"]), 0.0, float(n["z"]))
-	if not _load_edges(d["edges"]):
+	if not _load_edges(d["edges"], d.get("streets", [])):
 		return false
 	var m: Dictionary = d["median"]
 	median_pts = _vec3s(m["pts"])
@@ -103,9 +141,30 @@ func load_map(dir: String = DIR) -> bool:
 		median_bridge.append(int(g))
 	buildings = d["buildings"]
 	poles = PackedVector3Array()
+	pole_yaw = PackedFloat32Array()
+	pole_wire = PackedByteArray()
 	for p in d["poles"]:
 		poles.append(Vector3(float(p[0]), float(p[1]), float(p[2])))
-	trees = PackedFloat32Array()
+		pole_yaw.append(float(p[3]))
+		pole_wire.append(int(p[4]))
+	pylon_at = PackedVector3Array()
+	pylon_yaw = PackedFloat32Array()
+	pylon_wire = PackedByteArray()
+	for p in d.get("pylons", []):
+		pylon_at.append(Vector3(float(p[0]), float(p[1]), float(p[2])))
+		pylon_yaw.append(float(p[3]))
+		pylon_wire.append(int(p[4]))
+	islands = []
+	places = []
+	for p: Dictionary in d.get("places", []):
+		places.append({"name": String(p["name"]), "kind": String(p["kind"]), "at": Vector2(float(p["x"]), float(p["z"]))})
+	for run in d.get("islands", []):
+		var line := PackedVector3Array()
+		var half := PackedFloat32Array()
+		for p in run:
+			line.append(Vector3(float(p[0]), float(p[1]), float(p[2])))
+			half.append(float(p[3]))
+		islands.append({"pts": line, "hw": half})
 	for tr in d["trees"]:
 		for v in tr:
 			trees.append(float(v))
@@ -117,6 +176,70 @@ func load_map(dir: String = DIR) -> bool:
 	ok = true
 	return true
 
+# land.bin: gzip of little-endian float32 values, heights of every listed cell and then the trees, in the same order.
+func _load_land(dir: String, l: Dictionary) -> bool:
+	var file := String(l["file"])
+	var want := String(manifest.get("files", {}).get(file, {}).get("sha256", ""))
+	if want == "" or FileAccess.get_sha256(dir + file) != want:
+		return _fail("%s does not match the digest in manifest.json" % file)
+	var raw := FileAccess.get_file_as_bytes(dir + file).decompress(int(l["raw_bytes"]), FileAccess.COMPRESSION_GZIP)
+	var side := int(l["side"])
+	var list: Array = l["cells"]
+	var counts: Array = l["tree_counts"]
+	var n := counts.size()
+	var total := 0
+	for c in counts:
+		total += int(c)
+	if n < 1 or list.size() != 2 * n or side != roundi(cell_m / t_step) or raw.size() != 4 * (n * side * side + total * 5):
+		return _fail("%s has the wrong size" % file)
+	var all := raw.to_float32_array()
+	t_h = all.slice(0, n * side * side)
+	trees = all.slice(n * side * side)
+	land_c0 = cell_of(t_x0 + 1.0, t_z0 + 1.0)
+	@warning_ignore("integer_division")
+	land_cols = (t_nx - 1) / side
+	@warning_ignore("integer_division")
+	land_rows = (t_nz - 1) / side
+	land_slot.resize(land_cols * land_rows)
+	land_slot.fill(-1)
+	land_near.resize(land_cols * land_rows)
+	land_near.fill(-1)
+	var queue := PackedInt32Array()
+	var first := 0
+	for i in n:
+		var cx := int(list[2 * i]) - land_c0.x
+		var cz := int(list[2 * i + 1]) - land_c0.y
+		if cx < 0 or cz < 0 or cx >= land_cols or cz >= land_rows:
+			return _fail("%s lists a cell outside the map" % file)
+		var at := cz * land_cols + cx
+		land_slot[at] = i
+		land_near[at] = at
+		queue.append(at)
+		tree_range[Vector2i(int(list[2 * i]), int(list[2 * i + 1]))] = Vector2i(first, int(counts[i]))
+		first += int(counts[i])
+	var head := 0
+	while head < queue.size():                                  # spread outwards: every empty cell learns its nearest land
+		var at := queue[head]
+		head += 1
+		var x := at % land_cols
+		@warning_ignore("integer_division")
+		var z := at / land_cols
+		for q: Vector2i in [Vector2i(x - 1, z), Vector2i(x + 1, z), Vector2i(x, z - 1), Vector2i(x, z + 1)]:
+			if q.x < 0 or q.y < 0 or q.x >= land_cols or q.y >= land_rows or land_near[q.y * land_cols + q.x] >= 0:
+				continue
+			land_near[q.y * land_cols + q.x] = land_near[at]
+			queue.append(q.y * land_cols + q.x)
+	land_side = side
+	return true
+
+# False for a cell of a long corridor that has no land: nothing is built there and the truck cannot drive onto it.
+func has_land(key: Vector2i) -> bool:
+	if land_side == 0:
+		return true
+	var x := key.x - land_c0.x
+	var z := key.y - land_c0.y
+	return x >= 0 and z >= 0 and x < land_cols and z < land_rows and land_slot[z * land_cols + x] >= 0
+
 static func _vec3s(flat: Array) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	@warning_ignore("integer_division")
@@ -126,12 +249,16 @@ static func _vec3s(flat: Array) -> PackedVector3Array:
 		out[i] = Vector3(float(flat[3 * i]), float(flat[3 * i + 1]), float(flat[3 * i + 2]))
 	return out
 
-func _load_edges(list: Array) -> bool:
+# streets: residential streets. They are drawn and can be driven on, but no route uses them, so they stay out of `adj`.
+func _load_edges(list: Array, streets: Array) -> bool:
 	edges.clear()
 	edge_by_id.clear()
 	adj.clear()
-	for src in list:
+	for src in list + streets:
 		var e: Dictionary = src.duplicate()
+		if not e.has("kind"):
+			e.merge({"kind": "street", "cls": "residential", "lanes": 1, "oneway": false, "name": "", "ref": "", "speed_kmh": 20, "mark": "none", "drive_off": 0.0,
+				"bridges": [], "authored": false, "fictional": false, "chain": ""})
 		var pts := _vec3s(src["pts"])
 		if pts.size() < 2:
 			return _fail("edge %s has fewer than two points" % src["id"])
@@ -145,13 +272,37 @@ func _load_edges(list: Array) -> bool:
 		e["pts"] = pts
 		e["cum"] = cum
 		e["len"] = s
-		e["cost"] = s / maxf(float(src["speed_kmh"]) / 3.6, 1.0)
+		if src.has("narrow"):
+			var narrow := {}
+			for row: Array in src["narrow"]:
+				narrow[int(row[0])] = Vector2(float(row[1]), float(row[2]))
+			e["narrow"] = narrow
+		e["cost"] = s / maxf(float(e["speed_kmh"]) / 3.6, 1.0)
 		if edge_by_id.has(e["id"]):
 			return _fail("duplicate edge id %s" % e["id"])
 		edge_by_id[e["id"]] = edges.size()
 		edges.append(e)
+	at_node.clear()
+	forks.clear()
+	fork_cells.clear()
+	street_ends.clear()
+	street_cells.clear()
 	for ei in edges.size():
 		var e: Dictionary = edges[ei]
+		for id: String in [e["from"], e["to"]]:
+			var there: PackedInt32Array = at_node.get(id, PackedInt32Array())
+			there.append(ei)
+			at_node[id] = there
+		if e["kind"] == "street":
+			var line: PackedVector3Array = e["pts"]
+			for end: Array in [[e["from"], line[0]], [e["to"], line[line.size() - 1]]]:
+				if not street_ends.has(end[0]):
+					street_ends[end[0]] = end[1]
+					var c := cell_of(end[1].x, end[1].z)
+					var ends: Array = street_cells.get(c, [])
+					ends.append(end[0])
+					street_cells[c] = ends
+			continue
 		if not nodes.has(e["from"]) or not nodes.has(e["to"]):
 			return _fail("edge %s refers to a node that does not exist" % e["id"])
 		var a: Array = adj.get(e["from"], [])
@@ -161,18 +312,23 @@ func _load_edges(list: Array) -> bool:
 			var b: Array = adj.get(e["to"], [])
 			b.append(Vector2i(ei, -1))
 			adj[e["to"]] = b
-	for id in nodes:
-		var v: Vector3 = nodes[id]
-		for ei in edges.size():
-			var e: Dictionary = edges[ei]
-			var pts: PackedVector3Array = e["pts"]
-			if e["from"] == id:
-				v.y = pts[0].y
-				break
-			if e["to"] == id:
-				v.y = pts[pts.size() - 1].y
-				break
-		nodes[id] = v
+	var height_known := {}                             # a node stands at the height of the first road that uses it
+	for e: Dictionary in edges:
+		if e["kind"] == "street":
+			continue
+		var pts: PackedVector3Array = e["pts"]
+		for end in [["from", 0], ["to", pts.size() - 1]]:
+			var id: String = e[end[0]]
+			if not height_known.has(id):
+				height_known[id] = true
+				nodes[id] = Vector3(nodes[id].x, pts[int(end[1])].y, nodes[id].z)
+	for id: String in nodes:
+		if at_node.has(id) and at_node[id].size() >= 3:
+			forks[id] = true
+			var c := cell_of(nodes[id].x, nodes[id].z)
+			var there: Array = fork_cells.get(c, [])
+			there.append(id)
+			fork_cells[c] = there
 	seg_cells.clear()
 	for ei in edges.size():
 		var e: Dictionary = edges[ei]
@@ -201,10 +357,16 @@ func _put(key: Vector2i, slot: String, idx: int) -> void:
 func _index_content() -> void:
 	content.clear()
 	@warning_ignore("integer_division")
-	for i in trees.size() / 5:
+	for i in (trees.size() / 5 if land_side == 0 else 0):
 		_put(cell_of(trees[5 * i], trees[5 * i + 2]), "trees", i)
 	for i in poles.size():
 		_put(cell_of(poles[i].x, poles[i].z), "poles", i)
+	for i in pylon_at.size():
+		_put(cell_of(pylon_at[i].x, pylon_at[i].z), "pylons", i)
+	for r in islands.size():
+		var line: PackedVector3Array = islands[r]["pts"]
+		for i in line.size() - 1:
+			_put(cell_of((line[i].x + line[i + 1].x) * 0.5, (line[i].z + line[i + 1].z) * 0.5), "islands", r * SEG_MUL + i)
 	for i in buildings.size():
 		var c: Array = buildings[i]["centre"]
 		_put(cell_of(float(c[0]), float(c[1])), "buildings", i)
@@ -219,11 +381,23 @@ func _index_content() -> void:
 
 # Indices of one kind of content in a cell ("trees", "poles", "buildings", "signs", "closures", "median").
 func cell_slot(key: Vector2i, slot: String) -> PackedInt32Array:
+	if land_side > 0 and slot == "trees":
+		var span: Vector2i = tree_range.get(key, Vector2i.ZERO)
+		return PackedInt32Array(range(span.x, span.x + span.y))
 	var c: Dictionary = content.get(key, {})
 	return c.get(slot, PackedInt32Array())
 
 # ---------------------------------------------------------------- ground
 func terrain_at(i: int, j: int) -> float:
+	if land_side > 0:
+		i = clampi(i, 0, t_nx - 1)
+		j = clampi(j, 0, t_nz - 1)
+		@warning_ignore("integer_division")
+		var own := mini(j / land_side, land_rows - 1) * land_cols + mini(i / land_side, land_cols - 1)
+		var c := land_near[own]
+		@warning_ignore("integer_division")
+		var lz := clampi(j - (c / land_cols) * land_side, 0, land_side - 1)
+		return t_h[(land_slot[c] * land_side + lz) * land_side + clampi(i - (c % land_cols) * land_side, 0, land_side - 1)]
 	return t_h[clampi(j, 0, t_nz - 1) * t_nx + clampi(i, 0, t_nx - 1)]
 
 func terrain_h(x: float, z: float) -> float:
@@ -233,11 +407,30 @@ func terrain_h(x: float, z: float) -> float:
 	var j := mini(int(fz), t_nz - 2)
 	var tx := fx - i
 	var tz := fz - j
+	if land_side > 0:
+		var top := terrain_at(i, j) * (1.0 - tx) + terrain_at(i + 1, j) * tx
+		return top * (1.0 - tz) + (terrain_at(i, j + 1) * (1.0 - tx) + terrain_at(i + 1, j + 1) * tx) * tz
 	var a := t_h[j * t_nx + i]
 	var b := t_h[j * t_nx + i + 1]
 	var c := t_h[(j + 1) * t_nx + i]
 	var dd := t_h[(j + 1) * t_nx + i + 1]
 	return (a * (1.0 - tx) + b * tx) * (1.0 - tz) + (c * (1.0 - tx) + dd * tx) * tz
+
+# The height at which something flat may lie on the drawn ground without the soil showing through: the higher of the
+# smooth height above and the two triangles the ground mesh is made of.
+func paving_h(x: float, z: float) -> float:
+	var h := terrain_h(x, z)
+	var fx := clampf((x - t_x0) / t_step, 0.0, t_nx - 1.0)
+	var fz := clampf((z - t_z0) / t_step, 0.0, t_nz - 1.0)
+	var i := mini(int(fx), t_nx - 2)
+	var j := mini(int(fz), t_nz - 2)
+	var tx := fx - i
+	var tz := fz - j
+	var a := terrain_at(i, j)
+	var d := terrain_at(i + 1, j + 1)
+	var k := terrain_at(i + 1, j) if tx > tz else terrain_at(i, j + 1)
+	var tri := a + (k - a) * tx + (d - k) * tz if tx > tz else a + (k - a) * tz + (d - k) * tx
+	return maxf(h, tri)
 
 # The surface a wheel at (x, z) stands on. ref_y is the height the vehicle was at a moment ago: the candidate nearest
 # to it wins, so an overpass deck and the road beneath it stay separate. Without a reference the highest surface wins.
@@ -344,6 +537,7 @@ func route(from_node: String, to_node: String, in_edge := -1, in_fwd := true) ->
 	var dist := {}
 	var prev := {}
 	var done := {}
+	var heap := PackedVector2Array()                      # binary heap of (cost, state), cheapest first
 	for st: Vector2i in adj.get(from_node, []):
 		var s := st.x * 2 + (0 if st.y > 0 else 1)
 		var c := float(edges[st.x]["cost"])
@@ -352,16 +546,14 @@ func route(from_node: String, to_node: String, in_edge := -1, in_fwd := true) ->
 		if c < float(dist.get(s, INF)):
 			dist[s] = c
 			prev[s] = -1
+			_heap_push(heap, c, s)
 	var goal := -1
-	while true:
-		var u := -1
-		var best := INF
-		for k in dist:
-			if not done.has(k) and float(dist[k]) < best:
-				best = dist[k]
-				u = k
-		if u < 0:
-			break
+	while not heap.is_empty():
+		var top := _heap_pop(heap)
+		var u := int(top.y)
+		if done.has(u):
+			continue                                      # an older, dearer entry of a state already settled
+		var best := float(dist[u])
 		done[u] = true
 		var e: int = u >> 1
 		var fwd := (u & 1) == 0
@@ -377,6 +569,7 @@ func route(from_node: String, to_node: String, in_edge := -1, in_fwd := true) ->
 			if c2 < float(dist.get(s2, INF)):
 				dist[s2] = c2
 				prev[s2] = u
+				_heap_push(heap, c2, s2)
 	if goal < 0:
 		return _no_route()
 	var steps: Array = []
@@ -388,6 +581,40 @@ func route(from_node: String, to_node: String, in_edge := -1, in_fwd := true) ->
 		length += float(edges[ae]["len"])
 		at = int(prev[at])
 	return {"ok": true, "steps": steps, "cost": dist[goal], "length": length}
+
+static func _heap_push(h: PackedVector2Array, cost: float, state: int) -> void:
+	h.append(Vector2(cost, state))
+	var i := h.size() - 1
+	while i > 0:
+		var up := (i - 1) >> 1
+		if h[up].x <= h[i].x:
+			break
+		var t := h[up]
+		h[up] = h[i]
+		h[i] = t
+		i = up
+
+static func _heap_pop(h: PackedVector2Array) -> Vector2:
+	var out := h[0]
+	var last := h[h.size() - 1]
+	h.resize(h.size() - 1)
+	if h.is_empty():
+		return out
+	h[0] = last
+	var i := 0
+	while true:
+		var k := 2 * i + 1
+		if k >= h.size():
+			break
+		if k + 1 < h.size() and h[k + 1].x < h[k].x:
+			k += 1
+		if h[i].x <= h[k].x:
+			break
+		var t := h[i]
+		h[i] = h[k]
+		h[k] = t
+		i = k
+	return out
 
 # Route that passes through every waypoint in order (so a test or a demo can insist on the dhaba, say).
 func route_via(waypoints: Array) -> Dictionary:
@@ -518,12 +745,10 @@ func validate() -> Array[String]:
 			if absf(pts[i].y - pts[i - 1].y) > 0.7:
 				bad.append("edge %s has a height step above 0.7 m at vertex %d" % [e["id"], i])
 				break
+	var arrives := {}
+	for e in edges:
+		arrives[e["to"]] = true
 	for id in nodes:
-		if not adj.has(id):
-			var has_in := false
-			for e in edges:
-				if e["to"] == id:
-					has_in = true
-			if not has_in:
-				bad.append("node %s is not used by any edge" % id)
+		if not adj.has(id) and not arrives.has(id):
+			bad.append("node %s is not used by any edge" % id)
 	return bad

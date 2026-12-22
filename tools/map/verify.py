@@ -119,7 +119,7 @@ def run_all(out, ctx, prov, digests):
     checks.append(check("grade_side", "Side roads and ramps are drivable by a loaded truck", worst_other <= 0.08,
                         "steepest %.2f%% on %s (limit 8%%)" % (worst_other * 100, worst_id), grade=round(worst_other, 4), edge=worst_id))
     checks.append(review("grade_realism", "Real gradients",
-                         "This pilot is nearly flat (the elevation model gives a few metres of relief), so it exercises bridge lifts but not real climbing. Road heights are smoothed SRTM, not survey."))
+                         ("Road heights are smoothed SRTM, not survey." if cfg.get("long") else "This pilot is nearly flat (the elevation model gives a few metres of relief), so it exercises bridge lifts but not real climbing. Road heights are smoothed SRTM, not survey.")))
 
     # --- clearances at overpasses
     prof = ctx["prof"]
@@ -132,6 +132,25 @@ def run_all(out, ctx, prov, digests):
         ok_all = ok_all and clear >= rules["clearance_m"] - 0.3
     checks.append(check("overpass_clearance", "Every NH-48 bridge clears the road beneath it", ok_all and bool(rows),
                         "; ".join("st %d: %.1f m (%s)" % (r["station"], r["clearance_m"], r["class"]) for r in rows) + "  (design %.1f m)" % rules["clearance_m"], rows=rows))
+
+    if cfg.get("long"):
+        low, where = 1e9, ""
+        for c in net.crossings:
+            if c["shared_node"] or not c["nh_bridge"]:
+                continue
+            for e in out["edges"]:
+                if e["kind"] == "carriageway" or c["other_way"] not in e["osm_ways"]:
+                    continue
+                line = [(e["pts"][i], -e["pts"][i + 2]) for i in range(0, len(e["pts"]), 3)]
+                d, s, _ = al.nearest(line, c["point"])
+                if d < 3.0:
+                    cum = al.cumulative(line)
+                    k = min(range(len(cum)), key=lambda i: abs(cum[i] - s))
+                    room = prof[min(len(prof) - 1, int(round(c["station"] / ds)))] - rules["deck_m"] - e["pts"][3 * k + 1]
+                    if room < low:
+                        low, where = room, "%s at station %d" % (e["id"], c["station"])
+        checks.append(check("underpass_clearance", "The road built under each NH-48 bridge has room for a truck", low >= 5.0,
+                            "least room %.2f m (%s); the game's tallest truck is 4.0 m" % (low, where), room=round(low, 2)))
 
     # --- graph
     edges = out["edges"]
@@ -196,20 +215,43 @@ def run_all(out, ctx, prov, digests):
     # --- scenery
     idx = terrain.index_roads(ctx["roads"])
     close = 0
-    for t in out["trees"]:
+    for t in ctx["trees"]:
         p = (t[0], -t[2])
         for (ei, si), d, tt, q in idx.near(p, 20.0):
             if d < max(ctx["roads"][ei]["wl"], ctx["roads"][ei]["wr"]):
                 close += 1
                 break
-    checks.append(check("trees_off_road", "No tree stands on a road surface", close == 0, "%d trees, %d on a road" % (len(out["trees"]), close)))
+    on = [i for i, q in enumerate(out["poles"]) if ctx["gap"]((q[0], -q[2])) < 1.0]
+    checks.append(check("poles_off_road", "No electricity pole stands on a road or at its edge", not on, "%d poles, %d too near a road" % (len(out["poles"]), len(on))))
+    on = [s["id"] for s in out["signs"] if ctx["gap"]((s["pos"][0], -s["pos"][2])) < 0.9]
+    checks.append(check("signs_off_road", "No sign stands on a road", not on, "%d signs, on a road: %s" % (len(out["signs"]), ", ".join(on) or "none")))
+    checks.append(check("trees_off_road", "No tree stands on a road surface", close == 0, "%d trees, %d on a road" % (len(ctx["trees"]), close)))
 
     # --- cross-checks against the design document and the data
     sira = None
     for el in doc["elements"]:
         if el["type"] == "node" and el.get("tags", {}).get("place") in ("town", "city") and el["tags"].get("name") == "Sira":
             sira = el
-    if sira:
+    if cfg.get("long"):
+        import long_corridor as lc
+        at = {}
+        for s in lc.places(doc, frame):
+            if s["name"] in cfg["landmarks"]:
+                at[s["name"]] = al.nearest(net.mid, s["en"], net.mid_cum)[1]
+        st = [at.get(n, -1.0) for n in cfg["landmarks"]]
+        checks.append(check("landmark_order", "Places come in the order of the map: " + ", ".join(cfg["landmarks"]), min(st) >= 0 and st == sorted(st),
+                            "; ".join("%s at %.1f km" % (n, s / 1000.0) for n, s in zip(cfg["landmarks"], st))))
+        idx2 = terrain.index_roads(ctx["roads"])
+        hit = 0
+        for b in out["buildings"]:
+            c = (b["centre"][0], -b["centre"][1])
+            if any(d < max(ctx["roads"][ei]["wl"], ctx["roads"][ei]["wr"]) + min(b["half"]) for (ei, si), d, tt, q in idx2.near(c, 30.0)):
+                hit += 1
+        checks.append(check("buildings_off_road", "No building stands on a road", hit == 0, "%d buildings, %d on a road" % (len(out["buildings"]), hit)))
+        guess = [n for n in out["notes"] if n.startswith("assumed an underpass")]
+        checks.append(review("assumed_underpasses", "Crossings without a bridge tag", "; ".join(guess) or "none"))
+        checks.append(review("settlements", "Houses and shops", "Invented rows along mapped streets near mapped place names. The extract holds no buildings, so none of them is a real one."))
+    elif sira:
         x, z = frame.to_local(sira["lat"], sira["lon"])
         n_end = net.mid[-1]
         d_end = al.dist((x, -z), n_end)

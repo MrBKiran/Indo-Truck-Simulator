@@ -19,6 +19,8 @@ var horizon := {}
 var field: Node3D                   # the detailed trees and grass near the camera
 var root: Node3D
 var wheels: Array[Node3D] = []
+var truck_scale := 1.0               # size and tyre radius of the truck as drawn
+var tyre_r := 0.51
 var freight: Node3D
 var body: Node3D                    # chassis, cab and load; pitches, rolls and settles. Wheels stay level.
 var world := Collision.new()
@@ -284,8 +286,10 @@ func set_pose(pitch: float, roll: float, sag: float) -> void:
 	body.position.y = -sag
 
 # The truck is built by core/truck_model.gd: a cab-over-engine rigid truck with an open body and a tarpaulin load.
-func make_truck() -> Node3D:
-	var m: Dictionary = TruckModel.build(root)
+func make_truck(opts := {}) -> Node3D:
+	var m: Dictionary = TruckModel.build(root, opts)
+	truck_scale = float(m["scale"])
+	tyre_r = float(m["tyre_r"])
 	body = m["body"]
 	wheels.assign(m["wheels"])
 	freight = m["freight"]

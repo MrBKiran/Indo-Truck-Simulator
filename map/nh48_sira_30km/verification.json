@@ -1,0 +1,361 @@
+[
+ {
+  "detail": "OSM ccf83ea2f175...  DEM b653646209a1...",
+  "id": "source_digests",
+  "status": "pass",
+  "title": "Raw files match the digests recorded when they were downloaded",
+  "values": {}
+ },
+ {
+  "detail": "80 of 80 ways in relation(s) [5805462]",
+  "id": "relation_membership",
+  "status": "pass",
+  "title": "Carriageway ways are members of the OSM route relation ref=48 (network IN:NH)",
+  "values": {
+   "relations": [
+    5805462
+   ],
+   "ways": 80
+  }
+ },
+ {
+  "detail": "72 of 72 samples",
+  "id": "left_hand_traffic",
+  "status": "pass",
+  "title": "North-bound carriageway lies on the left of the pair (left-hand traffic)",
+  "values": {
+   "samples": 72
+  }
+ },
+ {
+  "detail": "max 3.5 m north-bound, 3.5 m south-bound (game tolerance 6 m)",
+  "id": "plan_deviation",
+  "status": "pass",
+  "title": "Re-laid carriageways stay close to the raw OSM trace",
+  "values": {
+   "nb": 3.51,
+   "sb": 3.47
+  }
+ },
+ {
+  "detail": "carriageway spacing 15.0 to 20.0 m (raw OSM 10.6 to 21.4 m)",
+  "id": "median_gap",
+  "status": "pass",
+  "title": "Median is at least 3 m wide everywhere",
+  "values": {}
+ },
+ {
+  "detail": "smallest radius 459 m (limit 200 m)",
+  "id": "mainline_radius",
+  "status": "pass",
+  "title": "Midline curvature is gentle",
+  "values": {
+   "radius_m": 458.5
+  }
+ },
+ {
+  "detail": "0 void samples",
+  "id": "dem_voids",
+  "status": "pass",
+  "title": "Elevation tile has no voids in the window",
+  "values": {
+   "voids": 0
+  }
+ },
+ {
+  "detail": "609.1 to 706.5 m above sea level (smoothed SRTM plus bridge lifts)",
+  "id": "dem_range",
+  "status": "pass",
+  "title": "Road heights are in a plausible range for this area",
+  "values": {}
+ },
+ {
+  "detail": "steepest 3.40% over 10 m (limit 3.5%)",
+  "id": "grade_main",
+  "status": "pass",
+  "title": "Main carriageway grade is within the game limit",
+  "values": {
+   "grade": 0.034
+  }
+ },
+ {
+  "detail": "steepest 7.84% on w317197308_159 (limit 8%)",
+  "id": "grade_side",
+  "status": "pass",
+  "title": "Side roads and ramps are drivable by a loaded truck",
+  "values": {
+   "edge": "w317197308_159",
+   "grade": 0.0784
+  }
+ },
+ {
+  "detail": "Road heights are smoothed SRTM, not survey.",
+  "id": "grade_realism",
+  "status": "review",
+  "title": "Real gradients",
+  "values": {}
+ },
+ {
+  "detail": "st 1308: 6.1 m (tertiary); st 1555: 6.1 m (tertiary_link); st 5404: 6.1 m (tertiary); st 6903: 6.1 m (primary_link); st 7444: 6.1 m (primary_link); st 8836: 6.1 m (unclassified); st 10836: 6.1 m (tertiary); st 11487: 6.1 m (tertiary); st 11790: 6.0 m (tertiary); st 12880: 5.8 m (unclassified); st 13864: 6.1 m (unclassified); st 14498: 6.1 m (trunk); st 14950: 6.1 m (service); st 16423: 6.1 m (tertiary); st 18142: 6.1 m (secondary); st 20407: 6.1 m (tertiary); st 22399: 6.1 m (unclassified); st 23804: 6.1 m (tertiary); st 27371: 6.1 m (tertiary); st 29437: 6.1 m (tertiary_link)  (design 5.5 m)",
+  "id": "overpass_clearance",
+  "status": "pass",
+  "title": "Every NH-48 bridge clears the road beneath it",
+  "values": {
+   "rows": [
+    {
+     "class": "tertiary",
+     "clearance_m": 6.1,
+     "station": 1308
+    },
+    {
+     "class": "tertiary_link",
+     "clearance_m": 6.1,
+     "station": 1555
+    },
+    {
+     "class": "tertiary",
+     "clearance_m": 6.1,
+     "station": 5404
+    },
+    {
+     "class": "primary_link",
+     "clearance_m": 6.1,
+     "station": 6903
+    },
+    {
+     "class": "primary_link",
+     "clearance_m": 6.1,
+     "station": 7444
+    },
+    {
+     "class": "unclassified",
+     "clearance_m": 6.1,
+     "station": 8836
+    },
+    {
+     "class": "tertiary",
+     "clearance_m": 6.1,
+     "station": 10836
+    },
+    {
+     "class": "tertiary",
+     "clearance_m": 6.1,
+     "station": 11487
+    },
+    {
+     "class": "tertiary",
+     "clearance_m": 5.98,
+     "station": 11790
+    },
+    {
+     "class": "unclassified",
+     "clearance_m": 5.83,
+     "station": 12880
+    },
+    {
+     "class": "unclassified",
+     "clearance_m": 6.1,
+     "station": 13864
+    },
+    {
+     "class": "trunk",
+     "clearance_m": 6.1,
+     "station": 14498
+    },
+    {
+     "class": "service",
+     "clearance_m": 6.1,
+     "station": 14950
+    },
+    {
+     "class": "tertiary",
+     "clearance_m": 6.1,
+     "station": 16423
+    },
+    {
+     "class": "secondary",
+     "clearance_m": 6.1,
+     "station": 18142
+    },
+    {
+     "class": "tertiary",
+     "clearance_m": 6.1,
+     "station": 20407
+    },
+    {
+     "class": "unclassified",
+     "clearance_m": 6.1,
+     "station": 22399
+    },
+    {
+     "class": "tertiary",
+     "clearance_m": 6.1,
+     "station": 23804
+    },
+    {
+     "class": "tertiary",
+     "clearance_m": 6.1,
+     "station": 27371
+    },
+    {
+     "class": "tertiary_link",
+     "clearance_m": 6.1,
+     "station": 29437
+    }
+   ]
+  }
+ },
+ {
+  "detail": "least room 5.16 m (w317197305_146 at station 12879); the game's tallest truck is 4.0 m",
+  "id": "underpass_clearance",
+  "status": "pass",
+  "title": "The road built under each NH-48 bridge has room for a truck",
+  "values": {
+   "room": 5.16
+  }
+ },
+ {
+  "detail": "407 edges, 320 nodes; bad ends []; too short []",
+  "id": "graph_integrity",
+  "status": "pass",
+  "title": "Edge ids are unique, every end node exists, no edge is shorter than 5 m",
+  "values": {}
+ },
+ {
+  "detail": "unreachable: []",
+  "id": "graph_reach",
+  "status": "pass",
+  "title": "From the south entrance a driver can legally reach both ends, the dhaba and the other carriageway",
+  "values": {}
+ },
+ {
+  "detail": "from sb_in reaches 300 nodes",
+  "id": "graph_reach_sb",
+  "status": "pass",
+  "title": "Driving the other way, the dhaba and the south-bound exit are reachable too",
+  "values": {}
+ },
+ {
+  "detail": "20 crossing roads checked, 0 connections found",
+  "id": "grade_separation",
+  "status": "pass",
+  "title": "A road that crosses under an NH-48 bridge is not connected to it",
+  "values": {}
+ },
+ {
+  "detail": "found ['turn_n', 'turn_s']",
+  "id": "no_median_jump",
+  "status": "pass",
+  "title": "No edge links the two carriageways except the declared turn-arounds",
+  "values": {}
+ },
+ {
+  "detail": "69 road ends leave the compiled area or stop in the source data; each is closed with a barrier in the game: n5839475274, n680026661, n680026664, n1718820932, n11887183437, n2498727401, n2670294277, n2670347050, n2670348462, n2676781285, n2677107791, n2677027950, n2498727440, n3203424215, n3208241615, n3208241496, n3234370892, n3337766254, n3337766196, n2670294265, n3758473739, n3759988226, n3785109786, n3785109811, n3785109663, n3790634649, n3790634645, n5086765493, n3811126476, n3811126499, n3234737510, n11888270868, n3951313004, n5086763888, n3208241445, n5839240245, n3951313022, n5839242023, n5841403082, n5843579447, n5843579619, n6990836665, n6990836738, n11256772873, n11292845600, n11292845610, n11309264496, n11885770058, n11885720913, n11885720918, n11885730818, n11887183443, n11887182686, n11885730844, n11885770022, n11885770031, n11887183432, n11887183441, n11888270835, n11888270857, n11888270913, n11962689267, n3785109903, n12643809879, n13167181639, n13176506120, n6990836755, n13276979205, n13276979214",
+  "id": "orphan_ends",
+  "status": "review",
+  "title": "Roads cut by the corridor boundary",
+  "values": {
+   "count": 69
+  }
+ },
+ {
+  "detail": "smallest connector radius 18.8 m (truck turns in about 8 m, limit 14.0 m)",
+  "id": "facility_curves",
+  "status": "pass",
+  "title": "Dhaba entry and exit curves can be driven by the game truck",
+  "values": {
+   "radius_m": 18.8
+  }
+ },
+ {
+  "detail": "5 bays, 1 building",
+  "id": "facility_layout",
+  "status": "pass",
+  "title": "Bays and the building do not overlap each other",
+  "values": {}
+ },
+ {
+  "detail": "closest approach to another road's surface 6.2 m",
+  "id": "facility_clear",
+  "status": "pass",
+  "title": "Facility stays clear of other roads",
+  "values": {}
+ },
+ {
+  "detail": "Chosen from road geometry only. The OSM extract holds no buildings or land-use polygons for this site, so what really stands there is unknown. The dhaba, its name and layout are fictional.",
+  "id": "facility_site",
+  "status": "review",
+  "title": "Dhaba site",
+  "values": {}
+ },
+ {
+  "detail": "1582 poles, 0 too near a road",
+  "id": "poles_off_road",
+  "status": "pass",
+  "title": "No electricity pole stands on a road or at its edge",
+  "values": {}
+ },
+ {
+  "detail": "110 signs, on a road: none",
+  "id": "signs_off_road",
+  "status": "pass",
+  "title": "No sign stands on a road",
+  "values": {}
+ },
+ {
+  "detail": "68218 trees, 0 on a road",
+  "id": "trees_off_road",
+  "status": "pass",
+  "title": "No tree stands on a road surface",
+  "values": {}
+ },
+ {
+  "detail": "Ajjenahalli at 2.5 km; Yaliyuru at 9.0 km; Sira at 13.8 km; Manangi at 20.0 km; Tavarakere at 26.7 km",
+  "id": "landmark_order",
+  "status": "pass",
+  "title": "Places come in the order of the map: Ajjenahalli, Yaliyuru, Sira, Manangi, Tavarakere",
+  "values": {}
+ },
+ {
+  "detail": "2475 buildings, 0 on a road",
+  "id": "buildings_off_road",
+  "status": "pass",
+  "title": "No building stands on a road",
+  "values": {}
+ },
+ {
+  "detail": "assumed an underpass at station 14950 (way 449455755): the data tags no bridge; assumed an underpass at station 22399 (way 362775740): the data tags no bridge; assumed an underpass at station 23804 (way 362775742): the data tags no bridge; assumed an underpass at station 1307 (way 261414490): the data tags no bridge",
+  "id": "assumed_underpasses",
+  "status": "review",
+  "title": "Crossings without a bridge tag",
+  "values": {}
+ },
+ {
+  "detail": "Invented rows along mapped streets near mapped place names. The extract holds no buildings, so none of them is a real one.",
+  "id": "settlements",
+  "status": "review",
+  "title": "Houses and shops",
+  "values": {}
+ },
+ {
+  "detail": "Not in the extract. The compiler cannot verify distances along NH 48, so none are shown on signs except exit distances measured on this map.",
+  "id": "chainage",
+  "status": "review",
+  "title": "Kilometre posts and chainage",
+  "values": {}
+ },
+ {
+  "detail": "The OSM extract has no toll plaza or toll gantry inside the window, so none is modelled here.",
+  "id": "tolls",
+  "status": "review",
+  "title": "Toll plazas",
+  "values": {}
+ },
+ {
+  "detail": "Lane count comes from the OSM lanes tag; widths, shoulders, marking colours, sign shapes and the 80 km/h limit are game design values. Local review needed before any claim of match.",
+  "id": "cross_section",
+  "status": "review",
+  "title": "Cross sections, lane markings and sign designs",
+  "values": {}
+ }
+]

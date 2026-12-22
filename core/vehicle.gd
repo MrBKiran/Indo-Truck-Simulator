@@ -53,6 +53,9 @@ var reverse_limit := 3.5
 var fuel_l := 0.0
 var odo_m := 0.0
 var damage := 0.0
+var grip_k := 1.0               # worn tyres hold less, worn brakes pull less, a tired engine burns more (1 = as new)
+var brake_k := 1.0
+var burn_k := 1.0
 
 # Telemetry, read by the HUD and the tests.
 var accel := 0.0
@@ -75,6 +78,17 @@ func _init(spec_in: Spec) -> void:
 	fuel_l = spec.start_l
 	mu = spec.mu_dry
 	rpm = spec.idle_rpm
+	_refresh_axle()
+
+# Changes the truck under the driver; the pose stays, the load must be off.
+func set_spec(spec_in: Spec) -> void:
+	spec = spec_in
+	cargo_kg = 0
+	cargo_pos_mm = spec.cargo_pos_mm
+	rpm = spec.idle_rpm
+	gear = 1
+	wheel = 0.0
+	fuel_l = minf(fuel_l, spec.tank_l)
 	_refresh_axle()
 
 func _refresh_axle() -> void:
@@ -134,7 +148,7 @@ func set_surface(wet: bool) -> void:
 
 # Largest braking force the system can use right now, limited by hardware and by grip.
 func brake_force_cap() -> float:
-	return minf(spec.brake_force_max, spec.brake_eff * mu * total_mass() * G)
+	return minf(spec.brake_force_max * brake_k, spec.brake_eff * mu * total_mass() * G)
 
 func step(dt: float, throttle: float, brake_in: float, steer_in: float) -> void:
 	throttle = clampf(throttle, 0.0, 1.0)
@@ -228,7 +242,7 @@ func _shift_to(g: int) -> void:
 
 func _burn_fuel(dt: float, torque: float) -> void:
 	var power_kw := maxf(torque * rpm * PI / 30.0 / 1000.0, 0.0)
-	var litres := (power_kw * spec.l_per_kwh + spec.idle_l_per_h) / 3600.0 * dt
+	var litres := (power_kw * spec.l_per_kwh + spec.idle_l_per_h) * burn_k / 3600.0 * dt
 	fuel_l = maxf(fuel_l - litres, 0.0)
 
 func _finish(dt: float, v0: float, m: float) -> void:

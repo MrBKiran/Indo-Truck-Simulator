@@ -30,6 +30,10 @@ const GpsCard = preload("res://core/gps_card.gd")
 const SaveStore = preload("res://core/save_store.gd")
 const Money = preload("res://core/money.gd")
 const DayNight = preload("res://core/day_night.gd")
+const Season = preload("res://core/season.gd")
+const TruckModel = preload("res://core/truck_model.gd")
+const OfficePanel = preload("res://core/office_panel.gd")
+const MapPanel = preload("res://core/map_panel.gd")
 
 var save_path := "user://road_save.json"     # K / L (variables so a test can point them at scratch files)
 var auto_path := "user://road_auto.json"     # the autosave, F9
@@ -61,6 +65,11 @@ const KIND_TEXT := {"carriageway": "carriageway", "road": "road", "service": "se
 	"access": "dhaba road", "turnaround": "turn-around loop"}
 
 var map := RoadMap.new()
+var map_dir := RoadMap.LONG_DIR      # the 30 km map; tests and tools set RoadMap.DIR for the 3.65 km pilot before adding the scene
+var map_id := ""
+var map_panel: MapPanel            # M: the map screen, the world stands still while it is open
+var waypoint := {}                  # a GPS goal chosen on the map screen, {} = follow the order
+var office: OfficePanel               # U at a depot: orders, trucks, company, accounts
 var world := Collision.new()
 var stream: RoadStream
 var art := Art.new()
@@ -123,6 +132,8 @@ var ring_n := 0
 var stats_t := 0.0
 var last_ms := 0.0
 var phys_ms := 0.0
+var bench_from := Vector2.ZERO         # where the measured drive began, and the damage before it: a run that crashed is no result
+var bench_damage := 0.0
 var phys_ms_max := 0.0
 var phys_ms_sum := 0.0
 var phys_n := 0
@@ -154,8 +165,10 @@ var job_error := ""
 func _ready() -> void:
 	Controls.install()
 	ring.resize(RING)
+	var loaded := map.load_map(map_dir)
+	map_id = String(map.manifest.get("map_id", ""))
 	_environment()
-	if not map.load_map():
+	if not loaded:
 		load_error = map.error
 		cam = Camera3D.new()
 		add_child(cam)
@@ -167,12 +180,14 @@ func _ready() -> void:
 	veh = Vehicle.new(Spec.load_default("rigid_4x2_unbranded"))
 	veh.world = world
 	art.root = self
-	truck = art.make_truck()
+	truck = art.make_truck(veh.spec.model)
 	art.freight.visible = false
 	job = RoadRun.new()
 	if not job.setup(map, veh.spec):
 		job_error = "; ".join(job.errors)
 		push_warning("road job: " + job_error)
+	if job.market != null:                               # every truck is built now, so changing one never stops the game
+		TruckModel.warm(job.market.cfg["company_trucks"].map(func(id: Variant) -> Dictionary: return job.market.spec_of(String(id)).model))
 	sites = RoadSites.new()
 	if job_error == "":
 		sites.setup(job, map)
@@ -181,8 +196,11 @@ func _ready() -> void:
 	stream.setup(map, world)
 	stream.sites = sites if job_error == "" else null
 	weather = Weather.new(7, int(job.cfg.get("start_day_of_year", 43)))
+	if job.market != null:
+		Look.month = job.month()
+		weather.mist_k = Season.mist(Look.region_id)
 	traffic = Traffic.new()
-	if not traffic.setup(map, 20260221):
+	if not traffic.setup(map, 20260221, "", job.cfg.get("traffic", {})):
 		push_warning("traffic: " + traffic.error)
 	traffic.attach_world(world)
 	tview = TrafficView.new()
@@ -204,7 +222,8 @@ func _environment() -> void:
 	sun = light[0]
 	env = light[1]
 	sky_mat = light[2]
-	Look.set_region(Look.region_for_map("nh48_sira"))
+	Look.month = 0
+	Look.set_region(Look.region_for_map(map_id))
 	Look.apply_quality(Look.quality, sun, get_viewport())
 	horizon = Horizon.build(self, Look.region())
 	rig.setup(self, sun, env, sky_mat, horizon)
@@ -212,7 +231,15 @@ func _environment() -> void:
 # ---------------------------------------------------------------- the delivery
 # Puts the truck at the start of the job: on Depot A's road, facing its bay, with a full tank and an empty body.
 func start_job() -> void:
+	waypoint = {}
 	var st: Dictionary = job.cfg.get("start", {})
+	if job_error == "" and st.has("depot"):
+		var at := job.start_pose()
+		place_at(at["p"], at["t"], 0.0)
+		veh.parked = false
+		traffic.clear_zone(veh.pos, 60.0)
+		show_note("%s is ahead on the left    /    park in the marked bay and press Enter" % job.dname(String(st["depot"])))
+		return
 	if job_error != "" or st.is_empty() or not place_on(st["via"], float(st["s"]), 0.0):
 		spawn("spawn_1")
 		return
@@ -245,7 +272,10 @@ func place_on(via: Array, s: float, v: float) -> bool:
 		return false
 	var plan := map.drive_plan(r["steps"])
 	var pp := RoadMap.plan_point(plan, s)
-	RoadGround.place(map, veh, pp["p"], pp["t"])
+	return place_at(pp["p"], pp["t"], v)
+
+func place_at(p: Vector3, t: Vector2, v: float) -> bool:
+	RoadGround.place(map, veh, p, t)
 	veh.speed = v
 	veh.fuel_l = veh.spec.start_l
 	if v > 0.0:
@@ -269,7 +299,7 @@ func apply_ground() -> void:
 	ground = RoadGround.apply(map, veh, wet_now > 0.5, TOP_MPS, wet_now)
 
 func spawn(key: String) -> void:
-	var sp: Dictionary = SPAWNS[key]
+	var sp: Dictionary = (job.cfg.get("spawns", SPAWNS) as Dictionary)[key]
 	if place_on(sp["via"], float(sp["s"]), float(sp["v"])):
 		show_note(String(sp["text"]))
 	else:
@@ -322,7 +352,7 @@ func make_hud() -> void:
 	hud.visible = false
 	panel(hud, 20, 18, 446, 85, "102c37f2")
 	panel(hud, 20, 18, 6, 85, "ffb349")
-	title_label = caption(hud, 41, 25, 420, 25, "INDO TRUCK SIMULATOR   /   NH 48 PILOT, SIRA", 15, "ffbf5c")
+	title_label = caption(hud, 41, 25, 420, 25, "INDO TRUCK SIMULATOR   /   NH 48, SIRA", 15, "ffbf5c")
 	road_label = caption(hud, 41, 48, 420, 43, "", 22, "fff7df")
 	panel(hud, 480, 18, 490, 85, "102c37ee")
 	status = caption(hud, 494, 20, 466, 26, "", 17, "dce9e5")
@@ -366,6 +396,15 @@ func make_hud() -> void:
 	credits_text.clip_text = false
 	credits_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	credits_panel.visible = false
+	office = OfficePanel.new()
+	overlay.add_child(office)
+	office.position = Vector2(150, 64)
+	office.size = Vector2(980, 566)
+	office.visible = false
+	map_panel = MapPanel.new()
+	overlay.add_child(map_panel)
+	map_panel.size = Vector2(1280, 720)
+	map_panel.visible = false
 
 func show_note(s: String) -> void:
 	note = s
@@ -380,7 +419,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	handle_event(event)
 
+# Where the GPS leads: the place chosen on the map screen, else the depot of the order.
+func gps_goal() -> Dictionary:
+	return waypoint if not waypoint.is_empty() else job.goal()
+
 func handle_event(event: InputEvent) -> void:
+	if map_panel != null and map_panel.visible:
+		map_panel.key(event)
+		if map_panel.chose != "" and map_panel.waypoint != waypoint:
+			waypoint = map_panel.waypoint
+			gps_t = 0.0
+		return
+	if office != null and office.visible:
+		if office.key(event)["acted"]:
+			wx_minutes = -1.0e9
+			request_autosave()
+		return
 	var action := Controls.press_action(event)
 	if action == "":
 		return
@@ -434,8 +488,17 @@ func act(action: String) -> void:
 			job.cycle_offer()
 			show_note(String(job.last_result["text"]))
 		"owner_mode":
-			job.toggle_mode()
+			job.toggle_mode(veh)
 			show_note(String(job.last_result["text"]))
+		"office":
+			if job.market == null:
+				show_note("The office is part of the 30 km map")
+			elif String(job.site_at(veh).get("kind", "")) != "depot" or not veh.parked or absf(veh.speed) > 0.05:
+				show_note("The office is at the depots    /    park in a depot bay, then press U")
+			else:
+				office.open(job, veh)
+		"map":
+			map_panel.open(map, job, veh, gps_goal(), gps.steps, waypoint)
 		"rest":
 			job.rest(veh)
 			wx_minutes = -1.0e9
@@ -489,12 +552,23 @@ func act(action: String) -> void:
 				get_tree().quit()
 
 # Dresses the land as another region of India: soil, plants, hills and haze. The road stays the Sira pilot.
+# The land changes with the month: grass, crops, haze and snow. The cells round the truck are built again.
+func _new_month() -> void:
+	Look.month = job.month()
+	weather.mist_k = Season.mist(Look.region_id)
+	if stream == null:
+		return
+	show_region(Look.region_id)
+	show_note("%s    /    %s" % [job.MONTHS[Look.month - 1], Season.name_of(Look.region_id, Look.month)])
+
 func show_region(id: String) -> void:
 	stream.unload_all()
 	stream.set_region(id)
 	Horizon.reshape(horizon, stream.region)
 	stream.load_now(veh.pos, 1)
-	var home := Look.region_for_map("nh48_sira") == id
+	weather.mist_k = Season.mist(id)
+	wx_minutes = -1.0e9
+	var home := Look.region_for_map(map_id) == id
 	show_note("%s    /    %s soil%s" % [String(stream.region["name"]), String(stream.region["soil_group"]), "" if home else "    /    preview on the Sira road"])
 
 # ---------------------------------------------------------------- saving
@@ -514,6 +588,7 @@ func load_run(path: String) -> bool:
 	if not job.restore(rd["payload"], veh):
 		show_note("Could not load that save: %s" % job.restore_error)
 		return false
+	waypoint = {}
 	veh.parked = true
 	ap_on = false
 	closed_note_cell = Vector2i(1 << 30, 1 << 30)
@@ -524,6 +599,13 @@ func load_run(path: String) -> bool:
 	stream.load_now(veh.pos, 1)
 	traffic.clear_zone(veh.pos, 60.0)
 	art.freight.visible = veh.cargo_kg > 0
+	for e in job.drain_events():
+		_job_event(e)
+	if job.migrated:
+		job.migrated = false
+		wx_minutes = -1.0e9
+		show_note("Your run from the short map moved to the 30 km map with its money and receipts")
+		return true
 	show_note("Loaded the saved run%s" % ("    /    recovered from a backup" if bool(rd["recovered"]) else ""))
 	return true
 
@@ -560,7 +642,7 @@ func begin_autopilot(goal := "") -> bool:
 
 # ---------------------------------------------------------------- physics
 func _physics_process(dt: float) -> void:
-	if veh == null:
+	if veh == null or (map_panel != null and map_panel.visible):
 		return
 	var t0 := Time.get_ticks_usec()
 	var throttle := 0.0
@@ -612,15 +694,21 @@ func _physics_process(dt: float) -> void:
 	phys_n += 1
 
 # The compiled terrain ends at the corridor buffer; the truck cannot leave it.
+var _last_land := Vector2.ZERO
+
 func _keep_inside_map() -> void:
 	var x1 := map.t_x0 + (map.t_nx - 1) * map.t_step - 12.0
 	var z1 := map.t_z0 + (map.t_nz - 1) * map.t_step - 12.0
 	var p := veh.pos
 	var c := Vector2(clampf(p.x, map.t_x0 + 12.0, x1), clampf(p.y, map.t_z0 + 12.0, z1))
+	if not map.has_land(map.cell_of(c.x, c.y)):          # the long map is a band along the highway, not a rectangle
+		c = _last_land
+	else:
+		_last_land = c
 	if c != p:
 		veh.pos = c
 		veh.speed = 0.0
-		show_note("End of the pilot map")
+		show_note("End of the map")
 
 # The weather at the business clock, refreshed when the clock has moved a little. The 35 s test uses a fixed scene.
 func update_weather() -> void:
@@ -634,6 +722,8 @@ func update_weather() -> void:
 	if absf(m - wx_minutes) < 0.05:
 		return
 	wx_minutes = m
+	if job_error == "" and job.month() != Look.month and map_dir == RoadMap.LONG_DIR:
+		_new_month()
 	wx = weather.at(m)
 
 # Reacts to what the delivery reported this step: tolls and other money events ask for an autosave.
@@ -643,8 +733,22 @@ func _job_event(e: Dictionary) -> void:
 			if String(e["status"]) == "created":
 				show_note("Toll plaza %s    /    %s paid by FASTag" % [String(e["plaza"]), Money.to_text(int(e["fee_paise"]))])
 				request_autosave()
-		"loaded", "paid", "fuel", "meal", "rest", "late", "home", "empty_return":
+		"truck":
+			change_truck()
+		"company_day":
+			if not running:
+				show_note("Day %d    /    the business made %s" % [int(e["day"]), Money.to_text(int(e["net_paise"]))])
 			request_autosave()
+		"loaded", "company", "paid", "fuel", "meal", "rest", "late", "home", "empty_return":
+			request_autosave()
+
+# Shows the truck the driver now sits in. The meshes were built while loading.
+func change_truck() -> void:
+	truck.queue_free()
+	truck = art.make_truck(veh.spec.model)
+	mirrors.set_truck(truck, art.truck_scale)
+	apply_ground()
+	refresh(0.0)
 
 func request_autosave() -> void:
 	if not autosave_pending:
@@ -661,13 +765,13 @@ func _closure_warning() -> void:
 		var d := Vector2(float(p[0]), float(p[2])) - veh.pos
 		if d.length() < 60.0 and d.dot(veh.forward_vec(veh.yaw)) > 0.6 * d.length():      # close, and in front of the truck
 			closed_note_cell = k
-			show_note("Road closed ahead    /    this road ends in the pilot map")
+			show_note("Road closed ahead    /    this road ends on this map")
 			return
 
 # ---------------------------------------------------------------- benchmark (same protocol as the yard)
 func start_bench(which := "junction") -> void:
 	bench_name = which
-	var b: Dictionary = BENCH_ROUTES[which]
+	var b: Dictionary = (job.cfg.get("bench", BENCH_ROUTES) as Dictionary)[which]
 	if not running and traffic.density_name != bench_traffic:
 		density_before = traffic.density_name
 		traffic.set_density(bench_traffic)
@@ -694,6 +798,8 @@ func start_bench(which := "junction") -> void:
 	var plan := map.drive_plan(r["steps"])
 	ap.start(veh, plan, false)
 	ap_on = true
+	bench_from = veh.pos
+	bench_damage = veh.damage
 
 func stop_bench(text: String) -> void:
 	running = false
@@ -808,7 +914,13 @@ func refresh(dt: float) -> void:
 	if gps_t <= 0.0:                                     # the route guidance is recomputed five times a second
 		gps_t = 0.2
 		var on_road := bool(ground.get("road", false))
-		gps_info = gps.update(map, veh.pos, veh.yaw, int(ground["edge"]) if on_road else -1, job.goal())
+		if not on_road and bool(ground.get("apron", false)):
+			gps_info = gps.update_yard(map, veh.pos, veh.yaw, job.apron_edge(veh.pos), gps_goal())
+		else:
+			gps_info = gps.update(map, veh.pos, veh.yaw, int(ground["edge"]) if on_road else -1, gps_goal())
+		if not waypoint.is_empty() and veh.pos.distance_to(waypoint["at"]) < 35.0:
+			show_note("You have reached %s    /    the GPS follows your order again" % String(waypoint["name"]))
+			waypoint = {}
 	var gy := float(ground["y"])
 	var pitch_target := float(ground["grade"])
 	vis_pitch += (pitch_target - vis_pitch) * (1.0 - exp(-dt * 8.0))
@@ -828,7 +940,7 @@ func refresh(dt: float) -> void:
 	var v := veh.speed
 	var ack := veh.ackermann()
 	for tire in art.wheels:
-		tire.rotation.x -= v * dt / 0.51
+		tire.rotation.x -= v * dt / art.tyre_r
 		if tire.position.z < 0:
 			tire.rotation.y = -(ack.x if tire.position.x < 0 else ack.y)
 	if rear_now:
@@ -842,8 +954,8 @@ func refresh(dt: float) -> void:
 				cam.look_at(focus + tilted * Vector3(0, 1.65, -5.0))
 				cam.fov = 54.0
 			1:
-				cam.position = focus + tilted * Vector3(0.68, 2.94 - veh.sag, -3.38)
-				cam.look_at(focus + tilted * Vector3(0.68, 1.85, -21.0))
+				cam.position = focus + tilted * (Vector3(0.68, 2.94, -3.38) * art.truck_scale - Vector3(0, veh.sag, 0))
+				cam.look_at(focus + tilted * (Vector3(0.68, 2.94, -3.38) * art.truck_scale + Vector3(0, -1.09, -17.62)))
 				cam.fov = 65.0
 				cam.rotate_object_local(Vector3.RIGHT, veh.pitch * 0.8)
 				cam.rotate_object_local(Vector3.BACK, veh.roll * 0.8)
@@ -854,7 +966,7 @@ func refresh(dt: float) -> void:
 	Horizon.follow(horizon, cam.position, gy, dt)
 	stream.field.update(Vector2(cam.position.x, cam.position.z))
 	var minutes := float(BENCH_SCENES[bench_scene]["minutes"]) if running else job.clock.minutes
-	sky = rig.apply(minutes, int(job.cfg.get("start_day_of_year", 43)), wx, cam.position)
+	sky = rig.apply(minutes, job.day_of_year(job.day()), wx, cam.position)
 	rig.follow(focus, veh.yaw, vis_pitch)
 	tview.lamps_on = rig.lamps_on
 	art.freight.visible = veh.cargo_kg > 0
@@ -896,7 +1008,7 @@ func refresh(dt: float) -> void:
 		controls.text = "Esc   Cancel test      /      Automatic drive through the dhaba junction"
 		banner.text = ""
 		return
-	controls.text = "W Drive  S Brake  A/D Steer  R Reverse  Space Park  Enter Load/Unload/Fuel/Eat  J Order  M Mode  V Rest  Y Traffic  K Save  L Load  C View  Z Rear  H Panels"
+	controls.text = "W Drive  S Brake  A/D Steer  R Reverse  Space Park  Enter Load/Unload/Fuel/Eat  J Order  U Office  M Map  E Employed/Owner  V Rest  Y Traffic  K Save  L Load  C View  Z Rear  H Panels"
 	var gear: String = "P" if veh.parked else ("R" if veh.reverse else "D")
 	meter.text = "%s    %02d km/h" % [gear, roundi(kmh)]
 	var text := guide_text(limit, kmh)
@@ -916,7 +1028,7 @@ func guide_text(limit: int, kmh: float) -> String:
 		return "Autopilot is driving    /    touch W S A D to take over"
 	if veh.parked:
 		return "Space releases the parking brake. Then hold W to drive."
-	if not bool(ground.get("road", false)):
+	if not bool(ground.get("road", false)) and not bool(ground.get("apron", false)):
 		return "Off the road. Steer back onto the tarmac."
 	if limit > 0 and kmh > limit * 1.05:
 		return "Above the game speed for this road (%d km/h). No fines yet." % limit
@@ -933,18 +1045,20 @@ func prompt_text() -> String:
 		return "In the bay    /    press Space to park"
 	match String(s["kind"]):
 		"fuel":
-			return "ENTER    Fill the tank (%s per litre)" % Money.to_text(int(job.cfg["fuel"]["price_paise_per_l"]))
+			return "ENTER    Fill the tank (%s per litre)" % Money.to_text(int(s.get("price", job.cfg.get("fuel", {}).get("price_paise_per_l", 0))))
 		"dhaba":
 			return "ENTER    Have a meal at the dhaba"
 		_:
 			if job.contract.is_loaded_state():
-				return "ENTER    Unload here" if String(job.offer()["to"]) == String(s["id"]) else "This load goes to Depot %s" % String(job.offer()["to"])
+				return "ENTER    Unload here" if String(job.offer()["to"]) == String(s["id"]) else "This load goes to %s" % job.dname(String(job.offer()["to"]))
 			if job.contract.state == "delivered":
 				return "ENTER    Collect the payment"
+			if job.market != null and (job.returning_empty or job.home != String(s["id"])):
+				return "ENTER    See the orders here"
 			if job.returning_empty:
 				return "ENTER    Finish the drive back" if String(job.offer()["to"]) == String(s["id"]) else ""
 			if String(job.offer()["from"]) != String(s["id"]):
 				return ""
 			if String(job.offer().get("job", "")) == "":
-				return "ENTER    Drive back to Depot %s empty" % String(job.offer()["to"])
-			return "ENTER    Load the truck    (J another order)"
+				return "ENTER    Drive empty to %s    (J another order, U office)" % job.dname(String(job.offer()["to"]))
+			return "ENTER    Load:  %s    (J another, U office)" % job.order_text().replace("    /    ", ", ") if job.market != null else "ENTER    Load the truck    (J another order)"

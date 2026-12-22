@@ -5,6 +5,7 @@ extends RefCounted
 
 const RoadMap = preload("res://core/road_map.gd")
 const Vehicle = preload("res://core/vehicle.gd")
+const Junctions = preload("res://core/junctions.gd")
 
 const OFF_ROAD_MPS := 6.0              # game value: the truck crawls on the verge
 const OFF_ROAD_GRIP := 0.7             # share of the road's friction that remains off the surface
@@ -17,6 +18,12 @@ static func sample(map: RoadMap, veh: Vehicle) -> Dictionary:
 	var front := rear + f * wb
 	var sr := map.surface(rear.x, rear.y, veh.ref_y, veh.ref_edge)
 	var sf := map.surface(front.x, front.y, veh.ref_y if not is_nan(veh.ref_y) else float(sr["y"]), veh.ref_edge)
+	for hit: Array in [[sr, rear], [sf, front]]:                       # the rounded corner between two roads is tarmac too
+		if not bool(hit[0]["road"]):
+			var c := Junctions.corner(map, hit[1].x, hit[1].y)
+			if not c.is_empty() and (is_nan(veh.ref_y) or absf(float(c["y"]) - veh.ref_y) < 1.5):
+				hit[0]["y"] = c["y"]
+				hit[0]["road"] = true
 	var yr := float(sr["y"])
 	var yf := float(sf["y"])
 	var s := sf if bool(sf["road"]) else sr
@@ -35,7 +42,9 @@ static func apply(map: RoadMap, veh: Vehicle, wet: bool, top_mps: float, wetness
 	veh.grade = float(g["grade"])
 	# `wetness` (0 dry to 1 wet, from the weather) blends the two friction values; without it the on/off flag decides.
 	var base := lerpf(veh.spec.mu_dry, veh.spec.mu_wet, clampf(wetness, 0.0, 1.0)) if wetness >= 0.0 else (veh.spec.mu_wet if wet else veh.spec.mu_dry)
-	var on := bool(g["road"])
+	base *= veh.grip_k
+	g["apron"] = not bool(g["road"]) and map.on_apron(veh.pos)
+	var on := bool(g["road"]) or bool(g["apron"])                    # the concrete in front of a depot holds like the road
 	veh.mu = base if on else base * OFF_ROAD_GRIP
 	veh.speed_limit = top_mps if on else OFF_ROAD_MPS
 	return g

@@ -219,7 +219,7 @@ static func _van(k: MeshKit, lk: MeshKit, l: float, w: float, col: Color) -> voi
 	k.shade_below(0.2, 0.9, 0.55)
 
 # ---------------------------------------------------------------- motorcycle and rider
-static func _bike(k: MeshKit, lk: MeshKit, shirt: Color, paint: Color) -> void:
+static func _bike(k: MeshKit, lk: MeshKit, shirt: Color, paint: Color, rider := true) -> void:
 	for z: float in [-0.68, 0.66]:
 		k.kind = MeshKit.M_RUBBER
 		k.lathe(Vector3(0, 0.31, z), PackedVector2Array([Vector2(0.245, -0.045), Vector2(0.295, -0.04), Vector2(0.31, 0.0), Vector2(0.295, 0.04), Vector2(0.245, 0.045), Vector2(0.245, -0.045)]), 16, TYRE, 0)
@@ -244,7 +244,10 @@ static func _bike(k: MeshKit, lk: MeshKit, shirt: Color, paint: Color) -> void:
 	k.kind = MeshKit.M_RUBBER
 	k.bevel_box(Vector3(0, 0.78, 0.36), Vector3(0.26, 0.09, 0.66), 0.04, Color("1a1a1b"))
 	_strip(k, Vector3(-0.34, 1.02, -0.36), Vector3(0.34, 1.02, -0.36), 0.016, TRIM)
-	_person(k, Vector3(0, 0.82, 0.22), shirt, true)
+	if rider:
+		_person(k, Vector3(0, 0.82, 0.22), shirt, true)
+	else:                                                # on its side stand
+		_strip(k, Vector3(-0.10, 0.32, 0.10), Vector3(-0.27, 0.02, 0.18), 0.016, TRIM)
 	_lamp(k, lk, Vector3(0, 0.90, -0.52), Vector2(0.17, 0.17), true)
 	_lamp(k, lk, Vector3(0, 0.70, 0.70), Vector2(0.14, 0.08), false)
 

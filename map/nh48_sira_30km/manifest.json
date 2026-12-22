@@ -1,0 +1,93 @@
+{
+ "attribution": "(c) OpenStreetMap contributors",
+ "bounds": {
+  "x0": -15750.0,
+  "x1": 4500.0,
+  "z0": -13750.0,
+  "z1": 9750.0
+ },
+ "cell_m": 250.0,
+ "compiler": {
+  "config_sha256": "87bed7789d0969dc6541759681e22d9c78dfecebd00b00cc190f0819771659e2",
+  "generated_utc": "2026-12-22T12:32:07Z",
+  "name": "compile_corridor.py",
+  "version": "0.1.0"
+ },
+ "files": {
+  "land.bin": {
+   "bytes": 2004885,
+   "sha256": "0c2f094bd3514b0be18f9d8a94b95e30c5fb1c0a99356bce64f6ec0dd4b60e67"
+  },
+  "map.json": {
+   "bytes": 2076988,
+   "sha256": "5ebeabdf8ee810fee9ead58c4cd4fffec9c570cb2084696c0a20f9e0e0309978"
+  }
+ },
+ "grid_m": 10.0,
+ "licences": {
+  "game": "Everything else in this map (cross sections, markings, signs, the dhaba, turn-arounds, trees, poles) is original game content.",
+  "osm": "Road network and amenity points: (c) OpenStreetMap contributors, Open Database Licence 1.0 (https://www.openstreetmap.org/copyright).",
+  "srtm": "Elevation: SRTM 1 arc-second, NASA/USGS, public domain, served from the AWS Terrain Tiles bucket (skadi/N13/N13E076.hgt.gz)."
+ },
+ "map_id": "nh48_sira_30km",
+ "review": {
+  "note": "Compiler checks pass or fail by measurement. Nobody who knows this road has reviewed the result. Treat accuracy claims as unproven until that happens.",
+  "status": "unreviewed"
+ },
+ "revision": 2,
+ "schema": 1,
+ "sources": {
+  "dem": {
+   "bytes": 8647695,
+   "etag": "\"489e25cfa736da488849b8f3fef273e5-2\"",
+   "fetched_utc": "2026-12-20T14:26:24Z",
+   "file": "N13E076.hgt.gz",
+   "last_modified": "Sat, 23 Apr 2016 09:09:46 GMT",
+   "lat0": 13,
+   "licence": "SRTM 1 arc-second, NASA/USGS public domain, via AWS Terrain Tiles",
+   "lon0": 76,
+   "sha256": "b653646209a1d28c9e7c7492500607c21aafa54c797ce3ce0f1de8edc10a53d2",
+   "url": "https://elevation-tiles-prod.s3.amazonaws.com/skadi/N13/N13E076.hgt.gz"
+  },
+  "detail": {
+   "bytes": 965381,
+   "data_timestamp": "2026-12-22T11:52:19Z",
+   "fetched_utc": "2026-12-22T11:53:54Z",
+   "file": "sira_detail_overpass.json",
+   "licence": "ODbL 1.0, (c) OpenStreetMap contributors",
+   "overpass_version": "0.7.62.11",
+   "query_bbox_s_w_n_e": [
+    13.62,
+    76.78,
+    13.86,
+    77.02
+   ],
+   "query_contents": "building, landuse, water, waterway, railway, power line, barrier and amenity ways; highway, traffic_calming, crossing, power tower, railway, amenity, shop and barrier nodes (out body geom)",
+   "sha256": "a9adb5a224827824018b844722466f494b8c1b8c90971c4c632a097fc67afe79",
+   "url": "https://overpass-api.de/api/interpreter"
+  },
+  "osm": {
+   "bytes": 2670833,
+   "data_timestamp": "2026-12-20T14:24:35Z",
+   "fetched_utc": "2026-12-20T14:26:12Z",
+   "file": "sira_overpass.json",
+   "licence": "ODbL 1.0, (c) OpenStreetMap contributors",
+   "overpass_version": "0.7.62.11",
+   "query_bbox_s_w_n_e": [
+    13.62,
+    76.78,
+    13.86,
+    77.02
+   ],
+   "query_contents": "highway ways, place nodes, amenity fuel/restaurant/parking/toilets, highway services/rest_area/toll_gantry, barrier toll_booth, route=road relations (out geom / body)",
+   "sha256": "ccf83ea2f17546b2272dd51b76530935adaf06b3fc9651c4b8211049627243b7",
+   "url": "https://overpass-api.de/api/interpreter"
+  }
+ },
+ "title": "NH 48 past Sira, Karnataka (about 30 km)",
+ "verification": {
+  "fail": 0,
+  "pass": 25,
+  "review": 8
+ }
+}

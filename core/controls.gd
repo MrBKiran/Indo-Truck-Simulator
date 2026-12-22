@@ -4,7 +4,7 @@ extends RefCounted
 # Keyboard keys match the starter's letters (logical keycodes). Controller layout (standard pad):
 #   RT throttle, LT brake, left stick steer, Y reverse, B park brake, A interact, RB camera,
 #   LB rear view (hold), D-pad left/right move cargo, D-pad up/down save/load, Back reset, Start exit,
-#   left-stick click (H) shows or hides the info panels.
+#   left-stick click (H) shows or hides the info panels, right-stick click (U) opens the office at a depot.
 
 # name -> {"keys": [...], "buttons": [...], "axes": [[axis, sign], ...], "dead": float}
 const TABLE := {
@@ -39,8 +39,10 @@ const TABLE := {
 	"credits": {"keys": [KEY_F1]},
 	# Road job (Phase 3), road scene only.
 	"next_order": {"keys": [KEY_J]},
-	"owner_mode": {"keys": [KEY_M]},
+	"owner_mode": {"keys": [KEY_E]},
+	"map": {"keys": [KEY_M]},
 	"rest": {"keys": [KEY_V]},
+	"office": {"keys": [KEY_U], "buttons": [JOY_BUTTON_RIGHT_STICK]},
 	"traffic": {"keys": [KEY_Y]},
 	# How the road scene looks.
 	"region": {"keys": [KEY_O]},
@@ -51,7 +53,7 @@ const TABLE := {
 const PRESS_ACTIONS := ["reverse", "park", "interact", "camera", "cargo_forward", "cargo_back",
 	"save", "load", "load_auto", "reset", "bench", "resolution", "perf", "hud", "wet", "quit",
 	"scene", "spawn_1", "spawn_2", "spawn_3", "autopilot", "road_load", "credits",
-	"next_order", "owner_mode", "rest", "traffic", "region", "quality"]
+	"next_order", "owner_mode", "rest", "office", "map", "traffic", "region", "quality"]
 
 static func install() -> void:
 	for action in TABLE:

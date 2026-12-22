@@ -3,7 +3,8 @@ extends RefCounted
 # thread. The streamer turns the result into meshes on the main thread. Everything is original low-polygon geometry.
 #
 # build_cell() returns {"key": Vector2i, "soups": {name: Soup}, "obbs": [ {id, cx, cz, hx, hz, yaw, y0, y1} ]}.
-# Soup names: "terrain" and "solid" (vertex colours) and "road|<signature>" (textured strips, see road_mat.gd).
+# Soup names: "terrain" and "solid" (vertex colours) "road|<signature>" (textured strips, see road_mat.gd)
+# and "bank" (the earth slopes beside them, drawn as bare soil like the terrain).
 #
 # Winding: Godot draws a triangle (a, b, c) front-facing when it looks clockwise; its front normal is (c-a) x (b-a).
 
@@ -11,13 +12,15 @@ const RoadMap = preload("res://core/road_map.gd")
 const RoadMat = preload("res://core/road_mat.gd")
 const Plants = preload("res://core/plants.gd")
 const MeshKit = preload("res://core/mesh_kit.gd")
+const TownModels = preload("res://core/town_models.gd")
 
 const PERIOD := 9.0
 const BARRIER_H := 0.9
 const BARRIER_HALF := 0.27
 const PARAPET_H := 0.95
 const DECK_T := 1.3
-const LIFT := {"carriageway": 0.0, "road": 0.04, "service": 0.04, "link": 0.06, "access": 0.08, "turnaround": 0.08}
+const Junctions = preload("res://core/junctions.gd")
+const LIFT := Junctions.LIFT
 const CONCRETE := Color(0.62, 0.62, 0.60)
 const PAINT := Color(0.9, 0.89, 0.82)
 
@@ -27,6 +30,7 @@ class Soup:
 	var n := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var c := PackedColorArray()
+	var uv2 := PackedVector2Array()        # only filled for junctions
 	var i := PackedInt32Array()
 	var kind := 0                          # MeshKit.M_* surface of the quads added next (vertex alpha)
 
@@ -83,6 +87,8 @@ class Soup:
 		a[Mesh.ARRAY_NORMAL] = n
 		a[Mesh.ARRAY_TEX_UV] = uv
 		a[Mesh.ARRAY_COLOR] = c
+		if uv2.size() == v.size():
+			a[Mesh.ARRAY_TEX_UV2] = uv2
 		a[Mesh.ARRAY_INDEX] = i
 		return a
 
@@ -102,11 +108,17 @@ static func build_cell(map: RoadMap, cx: int, cz: int, region := {}, sites = nul
 	var dist := Plants.road_distance(map, key)
 	_terrain(map, cx, cz, _soup(soups, "terrain"), dist)
 	_roads(map, key, soups, obbs)
+	dist = Junctions.build(map, key, _soup(soups, "junction"), dist, Plants.RASTER)
+	Junctions.marks(map, key, _soup(soups, "junction"))
+	var solid := _soup(soups, "solid")
+	solid.kind = MeshKit.M_PLASTER
+	_islands(map, key, solid, obbs)
 	_median(map, key, soups, obbs)
 	_buildings(map, key, soups, obbs)
 	_facility(map, key, soups)
 	_closures(map, key, obbs)
-	return {"key": key, "soups": soups, "obbs": obbs, "plants": Plants.scatter(map, key, region, dist, sites) if not region.is_empty() else {}}
+	var life := TownModels.street_life(map, key, dist, Plants.RASTER, sites) if not region.is_empty() else {}
+	return {"key": key, "soups": soups, "obbs": obbs, "life": life, "plants": Plants.scatter(map, key, region, dist, sites) if not region.is_empty() else {}}
 
 # ---------------------------------------------------------------- terrain
 # The colours come from shaders/ground.gdshader; the mesh only says how near a road each point is.
@@ -165,20 +177,27 @@ static func _strip(map: RoadMap, ei: int, si: int, soups: Dictionary, obbs: Arra
 	var b := pts[si + 1]
 	var l0 := _left(map.tangent_at(ei, si, true))
 	var l1 := _left(map.tangent_at(ei, si + 1, true))
-	var pl0 := Vector3(a.x + l0.x * wl, a.y + lift, a.z + l0.y * wl)
-	var pr0 := Vector3(a.x - l0.x * wr, a.y + lift, a.z - l0.y * wr)
-	var pl1 := Vector3(b.x + l1.x * wl, b.y + lift, b.z + l1.y * wl)
-	var pr1 := Vector3(b.x - l1.x * wr, b.y + lift, b.z - l1.y * wr)
+	var w0: Vector2 = e["narrow"].get(si, Vector2(wl, wr)) if e.has("narrow") else Vector2(wl, wr)      # soil edges stop short of another road
+	var w1: Vector2 = e["narrow"].get(si + 1, Vector2(wl, wr)) if e.has("narrow") else Vector2(wl, wr)
+	var pl0 := Vector3(a.x + l0.x * w0.x, a.y + lift, a.z + l0.y * w0.x)
+	var pr0 := Vector3(a.x - l0.x * w0.y, a.y + lift, a.z - l0.y * w0.y)
+	var pl1 := Vector3(b.x + l1.x * w1.x, b.y + lift, b.z + l1.y * w1.x)
+	var pr1 := Vector3(b.x - l1.x * w1.y, b.y + lift, b.z - l1.y * w1.y)
+	var full := wl + wr
 	var s := _soup(soups, "road|" + RoadMat.signature(e))
 	var v0 := cum[si] / PERIOD
 	var v1 := cum[si + 1] / PERIOD
-	var i0 := s.vert(pl0, Vector3.UP, Vector2(1, v0), Color.WHITE)
-	var i1 := s.vert(pl1, Vector3.UP, Vector2(1, v1), Color.WHITE)
-	var i2 := s.vert(pr1, Vector3.UP, Vector2(0, v1), Color.WHITE)
-	var i3 := s.vert(pr0, Vector3.UP, Vector2(0, v0), Color.WHITE)
+	var c0 := Color(_worn(map, e, cum[si]), 1, 1)
+	var c1 := Color(_worn(map, e, cum[si + 1]), 1, 1)
+	var i0 := s.vert(pl0, Vector3.UP, Vector2((wr + w0.x) / full, v0), c0)
+	var i1 := s.vert(pl1, Vector3.UP, Vector2((wr + w1.x) / full, v1), c1)
+	var i2 := s.vert(pr1, Vector3.UP, Vector2((wr - w1.y) / full, v1), c1)
+	var i3 := s.vert(pr0, Vector3.UP, Vector2((wr - w0.y) / full, v0), c0)
 	s.tri(i0, i1, i2)
 	s.tri(i0, i2, i3)
 	if not map.on_bridge(ei, si):
+		for side: float in [1.0, -1.0]:
+			_drop(map, ei, si, side, pl0 if side > 0.0 else pr0, pl1 if side > 0.0 else pr1, l0 * side, l1 * side, soups, obbs)
 		return
 	# Deck: concrete faces below the surface and a parapet along each edge.
 	var sc := _soup(soups, "solid")
@@ -200,6 +219,11 @@ static func _strip(map: RoadMap, ei: int, si: int, soups: Dictionary, obbs: Arra
 		sc.quad(o0, o1, o1 + up, o0 + up, out, CONCRETE)
 		sc.quad(q0, q1, q1 + up, q0 + up, -out, CONCRETE)
 		sc.quad(o0 + up, o1 + up, q1 + up, q0 + up, Vector3.UP, CONCRETE.lightened(0.1))
+		var along := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
+		if si == 0 or not map.on_bridge(ei, si - 1):                # the wall ends in a solid post, not in mid-air
+			_wall_end(sc, o0, q0, -along)
+		if si == pts.size() - 2 or not map.on_bridge(ei, si + 1):
+			_wall_end(sc, o1, q1, along)
 		var t := Vector2(b.x - a.x, b.z - a.z)
 		var length := t.length()
 		if length > 0.01:
@@ -209,6 +233,143 @@ static func _strip(map: RoadMap, ei: int, si: int, soups: Dictionary, obbs: Arra
 			var c := Vector2(mid.x, mid.z) + l * side * (w - inset * 0.5)
 			obbs.append({"id": "par|%d|%d|%d" % [ei, si, int(side)], "cx": c.x, "cz": c.y, "hx": length * 0.5 + 0.05, "hz": inset * 0.5,
 				"yaw": yaw_of(t), "y0": minf(a.y, b.y) - 0.3, "y1": maxf(a.y, b.y) + PARAPET_H})
+
+const WALL_M := 1.2                    # a road standing this far above the land beside it gets a wall and a barrier
+
+# What holds a road up where the land beside its edge is lower: an earth slope, or a retaining wall with a barrier on top.
+static func _drop(map: RoadMap, ei: int, si: int, side: float, p0: Vector3, p1: Vector3, n0: Vector2, n1: Vector2, soups: Dictionary, obbs: Array) -> void:
+	var out0 := Vector3(n0.x, 0, n0.y)
+	var out1 := Vector3(n1.x, 0, n1.y)
+	var g0 := map.terrain_h(p0.x + n0.x, p0.z + n0.y)
+	var g1 := map.terrain_h(p1.x + n1.x, p1.z + n1.y)
+	var h := maxf(p0.y - g0, p1.y - g1)
+	if h < 0.55:
+		return
+	if not _walled(map, ei, si, side) or not (_walled(map, ei, si - 1, side) or _walled(map, ei, si + 1, side)):       # no single pieces
+		var s := _soup(soups, "bank")
+		var a := [p0, p1, p1 + out1 * clampf(p1.y - g1, 0.05, 2.0) + Vector3(0, minf(g1 - p1.y, 0.0) - 0.3, 0), p0 + out0 * clampf(p0.y - g0, 0.05, 2.0) + Vector3(0, minf(g0 - p0.y, 0.0) - 0.3, 0)]
+		var q := PackedInt32Array()
+		for i in 4:
+			q.append(s.vert(a[i], Vector3.UP, Vector2.ZERO, Color(1.0, 0.86, 0.0)))
+		if side > 0.0:
+			q.reverse()
+		s.tri(q[0], q[1], q[2])
+		s.tri(q[0], q[2], q[3])
+		return
+	var sc := _soup(soups, "solid")
+	sc.kind = MeshKit.M_CONCRETE
+	var foot0 := Vector3(p0.x, minf(g0, p0.y) - 1.2, p0.z)
+	var foot1 := Vector3(p1.x, minf(g1, p1.y) - 1.2, p1.z)
+	sc.quad(foot0, foot1, p1, p0, out0, CONCRETE.darkened(0.08))
+	var up := Vector3(0, PARAPET_H, 0)
+	var q0 := p0 - out0 * 0.3
+	var q1 := p1 - out1 * 0.3
+	sc.quad(p0, p1, p1 + up, p0 + up, out0, CONCRETE)
+	sc.quad(q0, q1, q1 + up, q0 + up, -out0, CONCRETE)
+	sc.quad(p0 + up, p1 + up, q1 + up, q0 + up, Vector3.UP, CONCRETE.lightened(0.1))
+	var t := _vec2(p0, p1)
+	for e: Array in [[p0, q0, -t], [p1, q1, t]]:                   # closed ends, hidden where the wall goes on
+		sc.quad(e[0], e[1], e[1] + up, e[0] + up, Vector3(e[2].x, 0, e[2].y), Color(0.85, 0.66, 0.12))
+	var mid := (p0 + p1 + q0 + q1) * 0.25
+	obbs.append({"id": "wall|%d|%d|%d" % [ei, si, int(side)], "cx": mid.x, "cz": mid.z, "hx": Vector2(p1.x - p0.x, p1.z - p0.z).length() * 0.5 + 0.03, "hz": 0.15,
+		"yaw": yaw_of(t), "y0": minf(p0.y, p1.y) - 0.3, "y1": maxf(p0.y, p1.y) + PARAPET_H})
+
+# True when this piece of the road's edge is high enough above free land for a retaining wall.
+static func _walled(map: RoadMap, ei: int, si: int, side: float) -> bool:
+	var e: Dictionary = map.edges[ei]
+	var pts: PackedVector3Array = e["pts"]
+	if si < 0 or si > pts.size() - 2 or map.on_bridge(ei, si) or _height_over(map, ei, si, side) < WALL_M:
+		return false
+	var n := _left(map.tangent_at(ei, si, true)) * side * ((float(e["wl"]) if side > 0.0 else float(e["wr"])) + 1.0)
+	if _beside(map, ei, si, (pts[si] + pts[si + 1]) * 0.5 + Vector3(n.x, 0, n.y)):
+		return false
+	for i: int in [si, si + 1]:                                 # nor in the lanes of any road, whatever its height
+		var narrow: Vector2 = e["narrow"].get(i, Vector2(float(e["wl"]), float(e["wr"]))) if e.has("narrow") else Vector2(float(e["wl"]), float(e["wr"]))
+		var out := _left(map.tangent_at(ei, i, true)) * side * (narrow.x if side > 0.0 else narrow.y)
+		var p := Vector2(pts[i].x + out.x, pts[i].z + out.y)
+		for code in Junctions.near_codes(map, p.x, p.y):
+			@warning_ignore("integer_division")
+			var o: Dictionary = map.edges[code / RoadMap.SEG_MUL]
+			var a: Vector3 = o["pts"][code % RoadMap.SEG_MUL]
+			var b: Vector3 = o["pts"][code % RoadMap.SEG_MUL + 1]
+			if absf(a.y - pts[i].y) < 5.0 and Geometry2D.get_closest_point_to_segment(p, Vector2(a.x, a.z), Vector2(b.x, b.z)).distance_to(p) < minf(float(o["pl"]), float(o["pr"])) - 0.1:
+				return false
+	return true
+
+# How far the road stands above the land beside it, averaged over some 45 m, so that walls neither break off nor stand alone.
+static func _height_over(map: RoadMap, ei: int, si: int, side: float) -> float:
+	var e: Dictionary = map.edges[ei]
+	var pts: PackedVector3Array = e["pts"]
+	var w := (float(e["wl"]) if side > 0.0 else float(e["wr"])) + 1.0
+	var sum := 0.0
+	for k: int in [-4, -2, 0, 2, 4]:
+		var i := clampi(si + k, 0, pts.size() - 1)
+		var n := _left(map.tangent_at(ei, i, true)) * side * w
+		sum += pts[i].y - map.terrain_h(pts[i].x + n.x, pts[i].z + n.y)
+	return sum / 5.0
+
+# True when another road at about the same height runs within a few metres of p: a slip road leaves here, so no wall.
+static func _beside(map: RoadMap, ei: int, si: int, p: Vector3) -> bool:
+	for code in Junctions.near_codes(map, p.x, p.z):
+		@warning_ignore("integer_division")
+		var oi := code / RoadMap.SEG_MUL
+		if oi == ei:
+			continue
+		var e: Dictionary = map.edges[oi]
+		var a: Vector3 = e["pts"][code % RoadMap.SEG_MUL]
+		var b: Vector3 = e["pts"][code % RoadMap.SEG_MUL + 1]
+		var c := Geometry3D.get_closest_point_to_segment(p, a, b)
+		if absf(c.y - p.y) < 1.2 and Vector2(c.x - p.x, c.z - p.z).length() < maxf(float(e["pl"]), float(e["pr"])) + 2.5:
+			return true
+	return false
+
+static func _wall_end(s: Soup, o: Vector3, q: Vector3, out: Vector3) -> void:
+	var foot := Vector3(0, -1.4, 0)
+	var head := Vector3(0, PARAPET_H + 0.12, 0)
+	var back := out * 0.45
+	for f: Array in [[o + back, q + back, out], [o, o + back, (o - q).normalized()], [q, q + back, (q - o).normalized()]]:
+		s.quad(f[0] + foot, f[1] + foot, f[1] + head, f[0] + head, f[2], Color(0.85, 0.66, 0.12))
+	s.quad(o + head, o + back + head, q + back + head, q + head, Vector3.UP, CONCRETE.lightened(0.1))
+	s.quad(o + Vector3(0, PARAPET_H, 0), q + Vector3(0, PARAPET_H, 0), q + head, o + head, -out, Color(0.85, 0.66, 0.12))
+
+# How clear the polished wheel tracks are (0..1): they fade out towards a junction, where wheels go every way.
+static func _worn(map: RoadMap, e: Dictionary, at: float) -> float:
+	var d := 40.0
+	if map.forks.has(e["from"]):
+		d = minf(d, at)
+	if map.forks.has(e["to"]):
+		d = minf(d, float(e["len"]) - at)
+	return clampf((d - 10.0) / 25.0, 0.0, 1.0)
+
+# ---------------------------------------------------------------- medians of divided streets
+const KERB_H := 0.26
+
+static func _islands(map: RoadMap, key: Vector2i, s: Soup, obbs: Array) -> void:
+	s.kind = MeshKit.M_CONCRETE
+	for code in map.cell_slot(key, "islands"):
+		@warning_ignore("integer_division")
+		var run: Dictionary = map.islands[code / RoadMap.SEG_MUL]
+		var i := code % RoadMap.SEG_MUL
+		var pts: PackedVector3Array = run["pts"]
+		var hw: PackedFloat32Array = run["hw"]
+		var a := pts[i]
+		var b := pts[i + 1]
+		var la := _left(_vec2(pts[maxi(i - 1, 0)], pts[i + 1]))
+		var lb := _left(_vec2(pts[i], pts[mini(i + 2, pts.size() - 1)]))
+		var foot := Vector3(0, -0.25, 0)
+		var up := Vector3(0, KERB_H, 0)
+		var col := Color(0.86, 0.68, 0.10) if i % 2 == 0 else Color(0.09, 0.09, 0.09)
+		var c := [a + Vector3(la.x, 0, la.y) * hw[i], b + Vector3(lb.x, 0, lb.y) * hw[i + 1], b - Vector3(lb.x, 0, lb.y) * hw[i + 1], a - Vector3(la.x, 0, la.y) * hw[i]]
+		s.quad(c[0] + foot, c[1] + foot, c[1] + up, c[0] + up, Vector3(la.x, 0, la.y), col)
+		s.quad(c[3] + foot, c[2] + foot, c[2] + up, c[3] + up, Vector3(-la.x, 0, -la.y), col)
+		s.quad(c[0] + up, c[1] + up, c[2] + up, c[3] + up, Vector3.UP, Color(0.56, 0.53, 0.49))
+		var t := _vec2(a, b)
+		if i == 0:
+			s.quad(c[0] + foot, c[3] + foot, c[3] + up, c[0] + up, Vector3(-t.x, 0, -t.y), col)
+		if i == pts.size() - 2:
+			s.quad(c[1] + foot, c[2] + foot, c[2] + up, c[1] + up, Vector3(t.x, 0, t.y), col)
+		obbs.append({"id": "isl|%d" % code, "cx": (a.x + b.x) * 0.5, "cz": (a.z + b.z) * 0.5, "hx": Vector2(b.x - a.x, b.z - a.z).length() * 0.5 + 0.03,
+			"hz": (hw[i] + hw[i + 1]) * 0.5, "yaw": yaw_of(t), "y0": minf(a.y, b.y) - 0.3, "y1": maxf(a.y, b.y) + KERB_H})
 
 # ---------------------------------------------------------------- median
 static func _median(map: RoadMap, key: Vector2i, soups: Dictionary, obbs: Array) -> void:
@@ -361,7 +522,7 @@ static func _buildings(map: RoadMap, key: Vector2i, soups: Dictionary, obbs: Arr
 			roof = Color(0.58, 0.25, 0.18)
 		var hx := float(half[0])
 		var hz := float(half[1])
-		var kit := roadside_building(hx, hz, h + 0.4, wall, roof, kind, bi)
+		var kit := TownModels.building(kind, hx, hz, int(b["floors"]), int(b["tint"])) if b.has("floors") else roadside_building(hx, hz, h + 0.4, wall, roof, kind, bi)
 		s.add_kit(kit, Transform3D(Basis(Vector3.UP, a_en), Vector3(float(c[0]), y0, float(c[1]))))
 		var f := Vector2(cos(a_en), -sin(a_en))
 		obbs.append({"id": "bld|%s" % b["id"], "cx": float(c[0]), "cz": float(c[1]), "hx": hx, "hz": hz, "yaw": yaw_of(f), "y0": y0, "y1": y0 + h + 0.8})

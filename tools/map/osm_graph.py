@@ -46,6 +46,11 @@ def way_en(way, frame):
     return out
 
 
+def node_xy(lat, lon, frame):
+    x, z = frame.to_local(lat, lon)
+    return (x, -z)
+
+
 def inside(cfg, lat, lon):
     w = cfg["window"]
     return w["lat_min"] <= lat <= w["lat_max"] and w["lon_min"] <= lon <= w["lon_max"]
@@ -158,11 +163,20 @@ def build(doc, cfg, frame):
     net.node_en = node_en
 
     buf = cfg["side_road_buffer_m"]
+    towns = [(node_xy(a["lat"], a["lon"], frame), a["radius_m"]) for a in cfg.get("towns", [])]
+
+    # squares of side `buf` that hold a midline point, and their neighbours: anything outside them is further away than buf
+    close = {(int(math.floor(p[0] / buf)) + i, int(math.floor(p[1] / buf)) + j) for p in mid for i in range(-2, 3) for j in range(-2, 3)}
+
+    def in_corridor(en):
+        if any(al.dist(en, c) <= r for c, r in towns):
+            return True
+        return (int(math.floor(en[0] / buf)), int(math.floor(en[1] / buf))) in close and al.nearest(mid, en, mid_cum)[0] <= buf
     included = {}                                         # way id -> list of runs of node ids
     for w in side_ways:
         runs, cur = [], []
         for n, g in zip(w["nodes"], w["geometry"]):
-            ok = inside(cfg, g["lat"], g["lon"]) and (n in chain_of_node or al.nearest(mid, node_en[n], mid_cum)[0] <= buf)
+            ok = inside(cfg, g["lat"], g["lon"]) and (n in chain_of_node or in_corridor(node_en[n]))
             if ok:
                 cur.append(n)
             else:
@@ -352,13 +366,30 @@ def find_crossings(net, ways, ref, node_en, frame, cfg):
     main = [w for w in ways.values() if w["tags"].get("ref") == ref]
     side = [w for w in ways.values() if w["tags"].get("highway") in DRIVABLE and w["tags"].get("ref") != ref]
     mid, mid_cum = net.mid, net.mid_cum
+
+    def box(pts):
+        return min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)
+
+    def apart(p, q):
+        return p[2] < q[0] or q[2] < p[0] or p[3] < q[1] or q[3] < p[1]
+    whole = box(mid)
+    whole = (whole[0] - 900.0, whole[1] - 900.0, whole[2] + 900.0, whole[3] + 900.0)
+    near_side = []
+    for b in side:
+        gb = [node_en[n] for n in b["nodes"]]
+        if apart(box(gb), whole):
+            continue
+        # The short pilot looks at roads whose middle is within 800 m; on a long corridor a long road may cross far from its middle.
+        if not cfg.get("long") and al.nearest(mid, gb[len(gb) // 2], mid_cum)[0] > 800:
+            continue
+        near_side.append((b, gb, box(gb)))
     for a in main:
         ga = [node_en[n] for n in a["nodes"]]
-        if al.nearest(mid, ga[len(ga) // 2], mid_cum)[0] > 120:
+        if apart(box(ga), whole) or al.nearest(mid, ga[len(ga) // 2], mid_cum)[0] > 120:
             continue
-        for b in side:
-            gb = [node_en[n] for n in b["nodes"]]
-            if al.nearest(mid, gb[len(gb) // 2], mid_cum)[0] > 800:
+        ba = box(ga)
+        for b, gb, bb in near_side:
+            if apart(ba, bb):
                 continue
             for i in range(len(ga) - 1):
                 for j in range(len(gb) - 1):

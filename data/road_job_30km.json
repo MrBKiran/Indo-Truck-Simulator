@@ -1,0 +1,558 @@
+{
+ "schema": 1,
+ "map_id": "nh48_sira_30km",
+ "note": "Fictional game content laid on the compiled 30 km of NH 48. Positions are edge ids plus metres along that edge. No depot, fuel station, toll, price or company here is real, and none was surveyed.",
+ "clock_scale": 6.0,
+ "represented_km": 180,
+ "start_day_of_year": 43,
+ "start_minute": 480,
+ "route": {
+  "from": "nb_in",
+  "to": "nb_out"
+ },
+ "start": {
+  "depot": "A",
+  "back_m": 70.0
+ },
+ "depots": {
+  "A": {
+   "name": "AJJENAHALLI AGRO MARKET",
+   "town": "Ajjenahalli",
+   "type": "mandi",
+   "wall": "e8dcb8",
+   "trim": "2c7a44",
+   "edge": "w372294618_216",
+   "station_m": 240.0,
+   "half_len_m": 8.5,
+   "half_w_m": 2.6,
+   "side": 1,
+   "bay_offset_m": 6.3,
+   "building_offset_m": 26.0,
+   "approach_node": "n3758473751",
+   "bay_rule": "depot"
+  },
+  "B": {
+   "name": "YALIYURU RICE & OIL MILL",
+   "town": "Yaliyuru",
+   "type": "mill",
+   "wall": "dfe3df",
+   "trim": "1d6b7a",
+   "edge": "w1433715743_351",
+   "station_m": 281.0,
+   "half_len_m": 8.5,
+   "half_w_m": 2.6,
+   "side": 1,
+   "bay_offset_m": 6.3,
+   "building_offset_m": 26.0,
+   "approach_node": "n13176506110",
+   "bay_rule": "depot"
+  },
+  "C": {
+   "name": "SIRA WAREHOUSE HUB",
+   "town": "Sira",
+   "type": "warehouse",
+   "wall": "e6dfca",
+   "trim": "8a3b2f",
+   "edge": "w1365356430_348",
+   "station_m": 1380.0,
+   "half_len_m": 8.5,
+   "half_w_m": 2.6,
+   "side": 1,
+   "bay_offset_m": 6.3,
+   "building_offset_m": 26.0,
+   "approach_node": "n1427172224",
+   "bay_rule": "depot"
+  },
+  "D": {
+   "name": "SIRA INDUSTRIAL WORKS",
+   "town": "Sira",
+   "type": "factory",
+   "wall": "cfd6da",
+   "trim": "2a567e",
+   "edge": "w1280769599_302",
+   "station_m": 381.0,
+   "half_len_m": 8.5,
+   "half_w_m": 2.6,
+   "side": 1,
+   "bay_offset_m": 6.3,
+   "building_offset_m": 26.0,
+   "approach_node": "n11888270917",
+   "bay_rule": "depot"
+  },
+  "E": {
+   "name": "MANANGI CEMENT & STONE",
+   "town": "Manangi",
+   "type": "cement",
+   "wall": "c9c6bd",
+   "trim": "b8701c",
+   "edge": "w1280769568_289",
+   "station_m": 141.0,
+   "half_len_m": 8.5,
+   "half_w_m": 2.6,
+   "side": 1,
+   "bay_offset_m": 6.3,
+   "building_offset_m": 26.0,
+   "approach_node": "n2676781278",
+   "bay_rule": "depot"
+  },
+  "F": {
+   "name": "TAVARAKERE COLD STORE",
+   "town": "Tavarakere",
+   "type": "cold",
+   "wall": "eef1f1",
+   "trim": "2a6f9a",
+   "edge": "w302488382_138",
+   "station_m": 181.0,
+   "half_len_m": 8.5,
+   "half_w_m": 2.6,
+   "side": 1,
+   "bay_offset_m": 6.3,
+   "building_offset_m": 26.0,
+   "approach_node": "n2498727434",
+   "bay_rule": "depot"
+  }
+ },
+ "fuels": {
+  "FUEL1": {
+   "name": "HIGHWAY DIESEL (fictional)",
+   "edge": "w261416224_71",
+   "station_m": 220.0,
+   "half_len_m": 7.0,
+   "half_w_m": 3.4,
+   "side": 1,
+   "building_offset_m": 11.0,
+   "bay_rule": "service",
+   "price_paise_per_l": 9000
+  },
+  "FUEL2": {
+   "name": "MANANGI DIESEL (fictional)",
+   "edge": "w1280769577_293",
+   "station_m": 120.0,
+   "half_len_m": 7.0,
+   "half_w_m": 3.4,
+   "side": 1,
+   "building_offset_m": 11.0,
+   "bay_rule": "service",
+   "price_paise_per_l": 9120
+  }
+ },
+ "dhaba": {
+  "bay_rule": "service"
+ },
+ "gates": [
+  {
+   "id": "P1N",
+   "plaza": "T1",
+   "edge": "nb_07",
+   "station_m": 420.0
+  },
+  {
+   "id": "P2N",
+   "plaza": "T2",
+   "edge": "nb_19",
+   "station_m": 600.0
+  },
+  {
+   "id": "P1S",
+   "plaza": "T1",
+   "mirror_of": "P1N",
+   "edges": "sb"
+  },
+  {
+   "id": "P2S",
+   "plaza": "T2",
+   "mirror_of": "P2N",
+   "edges": "sb"
+  }
+ ],
+ "toll_percent": {
+  "light": 60,
+  "2axle": 100,
+  "3axle": 110
+ },
+ "offers": [],
+ "market": {
+  "seed": 48,
+  "offers": 5,
+  "base_paise": 170000,
+  "km_paise": 1500,
+  "driver_percent": 11,
+  "driver_base_paise": 20000,
+  "urgent_percent": 130,
+  "plan_kmh": 34,
+  "slack_minutes": 75,
+  "size_kg": {
+   "light": [2200, 3900],
+   "medium": [5600, 8700],
+   "heavy": [12500, 16600]
+  },
+  "company_trucks": ["light_4x2_open", "rigid_4x2_unbranded", "box_4x2", "reefer_4x2", "heavy_6x2_open", "heavy_6x4_tipper", "heavy_6x2_tanker", "heavy_6x2_container"],
+  "cargo": {
+   "maize": {
+    "name": "Maize in bags",
+    "category": "Agricultural produce",
+    "bodies": ["open", "box"],
+    "sizes": ["light", "medium", "heavy"],
+    "rate_paise_tkm": 560,
+    "from": ["A"],
+    "to": ["B", "C"],
+    "season": [10, 11, 12, 1],
+    "load": 30
+   },
+   "onions": {
+    "name": "Onions in sacks",
+    "category": "Agricultural produce",
+    "bodies": ["open"],
+    "sizes": ["light", "medium"],
+    "rate_paise_tkm": 720,
+    "from": ["A"],
+    "to": ["C", "F"],
+    "season": [11, 12, 1, 2],
+    "perishable": true,
+    "load": 25
+   },
+   "coconuts": {
+    "name": "Coconuts",
+    "category": "Agricultural produce",
+    "bodies": ["open"],
+    "sizes": ["light", "medium", "heavy"],
+    "rate_paise_tkm": 600,
+    "from": ["A", "B"],
+    "to": ["C", "F"],
+    "season": [2, 3, 4, 5],
+    "load": 30
+   },
+   "paddy": {
+    "name": "Paddy for milling",
+    "category": "Agricultural produce",
+    "bodies": ["open"],
+    "sizes": ["medium", "heavy"],
+    "rate_paise_tkm": 540,
+    "from": ["A", "F"],
+    "to": ["B"],
+    "season": [12, 1, 5, 6],
+    "load": 30
+   },
+   "rice": {
+    "name": "Rice bags",
+    "category": "Agricultural produce",
+    "bodies": ["open", "box"],
+    "sizes": ["light", "medium", "heavy"],
+    "rate_paise_tkm": 600,
+    "from": ["B"],
+    "to": ["C", "F"],
+    "load": 30
+   },
+   "oil_tins": {
+    "name": "Groundnut oil in tins",
+    "category": "Agricultural produce",
+    "bodies": ["open", "box"],
+    "sizes": ["light", "medium"],
+    "rate_paise_tkm": 760,
+    "from": ["B"],
+    "to": ["C", "D"],
+    "load": 25
+   },
+   "milk": {
+    "name": "Chilled milk crates",
+    "category": "Refrigerated goods",
+    "bodies": ["reefer"],
+    "sizes": ["medium"],
+    "rate_paise_tkm": 1150,
+    "from": ["F"],
+    "to": ["C", "A"],
+    "perishable": true,
+    "load": 20
+   },
+   "vegetables": {
+    "name": "Fresh vegetables, chilled",
+    "category": "Refrigerated goods",
+    "bodies": ["reefer"],
+    "sizes": ["medium"],
+    "rate_paise_tkm": 1100,
+    "from": ["A", "F"],
+    "to": ["C", "F"],
+    "perishable": true,
+    "load": 20
+   },
+   "medicines": {
+    "name": "Vaccines and medicines, chilled",
+    "category": "Refrigerated goods",
+    "bodies": ["reefer"],
+    "sizes": ["medium"],
+    "rate_paise_tkm": 1350,
+    "from": ["C"],
+    "to": ["F", "A"],
+    "perishable": true,
+    "load": 20
+   },
+   "ice_cream": {
+    "name": "Ice cream",
+    "category": "Refrigerated goods",
+    "bodies": ["reefer"],
+    "sizes": ["medium"],
+    "rate_paise_tkm": 1200,
+    "from": ["F"],
+    "to": ["C"],
+    "season": [3, 4, 5],
+    "perishable": true,
+    "load": 20
+   },
+   "cement": {
+    "name": "Cement bags",
+    "category": "Cement",
+    "bodies": ["open"],
+    "sizes": ["light", "medium", "heavy"],
+    "rate_paise_tkm": 520,
+    "from": ["E"],
+    "to": ["A", "C", "D"],
+    "season": [11, 12, 1, 2, 3, 4, 5],
+    "load": 30
+   },
+   "stone": {
+    "name": "Crushed stone",
+    "category": "Construction materials",
+    "bodies": ["tipper"],
+    "sizes": ["heavy"],
+    "rate_paise_tkm": 430,
+    "from": ["E"],
+    "to": ["A", "D", "F"],
+    "season": [11, 12, 1, 2, 3, 4, 5],
+    "load": 12
+   },
+   "sand": {
+    "name": "Washed sand",
+    "category": "Construction materials",
+    "bodies": ["tipper"],
+    "sizes": ["heavy"],
+    "rate_paise_tkm": 430,
+    "from": ["E", "B"],
+    "to": ["C", "D"],
+    "season": [11, 12, 1, 2, 3, 4, 5],
+    "load": 12
+   },
+   "tiles": {
+    "name": "Floor tiles",
+    "category": "Construction materials",
+    "bodies": ["open", "box"],
+    "sizes": ["light", "medium"],
+    "rate_paise_tkm": 700,
+    "from": ["D"],
+    "to": ["A", "F"],
+    "load": 30
+   },
+   "steel": {
+    "name": "Steel bars",
+    "category": "Steel",
+    "bodies": ["open"],
+    "sizes": ["medium", "heavy"],
+    "rate_paise_tkm": 620,
+    "from": ["D"],
+    "to": ["A", "C", "E"],
+    "load": 30
+   },
+   "sheet_coils": {
+    "name": "Steel sheet coils",
+    "category": "Steel",
+    "bodies": ["open"],
+    "sizes": ["heavy"],
+    "rate_paise_tkm": 610,
+    "from": ["D"],
+    "to": ["B", "E"],
+    "load": 30
+   },
+   "pumps": {
+    "name": "Farm pumps and motors",
+    "category": "Machinery",
+    "bodies": ["open", "box"],
+    "sizes": ["light", "medium"],
+    "rate_paise_tkm": 880,
+    "from": ["D", "C"],
+    "to": ["A", "B", "F"],
+    "season": [5, 6, 7, 12],
+    "load": 25
+   },
+   "tractor_parts": {
+    "name": "Tractor parts",
+    "category": "Machinery",
+    "bodies": ["open", "box"],
+    "sizes": ["light", "medium"],
+    "rate_paise_tkm": 860,
+    "from": ["C"],
+    "to": ["A", "F", "E"],
+    "load": 25
+   },
+   "scooters": {
+    "name": "Scooters, crated",
+    "category": "Automobiles",
+    "bodies": ["box"],
+    "sizes": ["medium"],
+    "rate_paise_tkm": 1050,
+    "from": ["C", "D"],
+    "to": ["A", "F"],
+    "season": [9, 10, 11],
+    "load": 30
+   },
+   "televisions": {
+    "name": "Televisions and phones",
+    "category": "Electronics",
+    "bodies": ["box"],
+    "sizes": ["medium"],
+    "rate_paise_tkm": 1250,
+    "from": ["C"],
+    "to": ["F", "A", "E"],
+    "season": [10, 11],
+    "load": 25
+   },
+   "garments": {
+    "name": "Ready-made garments",
+    "category": "Textiles",
+    "bodies": ["box"],
+    "sizes": ["medium"],
+    "rate_paise_tkm": 980,
+    "from": ["D"],
+    "to": ["C", "A", "F"],
+    "season": [9, 10, 11, 3],
+    "load": 25
+   },
+   "cotton": {
+    "name": "Cotton bales",
+    "category": "Textiles",
+    "bodies": ["open"],
+    "sizes": ["medium", "heavy"],
+    "rate_paise_tkm": 640,
+    "from": ["A"],
+    "to": ["D"],
+    "season": [11, 12, 1, 2],
+    "load": 30
+   },
+   "container_mixed": {
+    "name": "Packed container",
+    "category": "Containers",
+    "bodies": ["container"],
+    "sizes": ["heavy"],
+    "rate_paise_tkm": 700,
+    "from": ["C", "D"],
+    "to": ["F", "A", "B"],
+    "load": 15
+   },
+   "container_empty": {
+    "name": "Container, machine spares",
+    "category": "Containers",
+    "bodies": ["container"],
+    "sizes": ["heavy"],
+    "rate_paise_tkm": 690,
+    "from": ["F", "B"],
+    "to": ["C", "D"],
+    "load": 15
+   },
+   "diesel": {
+    "name": "Diesel fuel",
+    "category": "Petroleum products",
+    "bodies": ["tanker"],
+    "sizes": ["heavy"],
+    "rate_paise_tkm": 820,
+    "from": ["C"],
+    "to": ["A", "E", "F"],
+    "load": 25
+   },
+   "edible_oil": {
+    "name": "Bulk vegetable oil",
+    "category": "Agricultural produce",
+    "bodies": ["tanker"],
+    "sizes": ["heavy"],
+    "rate_paise_tkm": 760,
+    "from": ["B"],
+    "to": ["C", "F"],
+    "load": 25
+   },
+   "parcels": {
+    "name": "Mixed parcels",
+    "category": "Parcels",
+    "bodies": ["open", "box"],
+    "sizes": ["light", "medium"],
+    "rate_paise_tkm": 900,
+    "from": ["C", "D", "E", "F"],
+    "to": ["A", "B", "F", "E", "C"],
+    "load": 20
+   }
+  }
+ },
+ "company": {
+  "note": "Fictional prices and terms. The loan is a simulation, not a quotation of any real rate.",
+  "deposit_percent": 1,
+  "loan_days": 400,
+  "loan_charge_percent": 12,
+  "used_percent": 78,
+  "tyre_km": 9000,
+  "brake_km": 7500,
+  "engine_km": 15000,
+  "tyre_cost_permille": 26,
+  "brake_cost_permille": 10,
+  "engine_cost_permille": 18,
+  "repair_permille": 60,
+  "garage_slots": 1,
+  "garage_step": 3,
+  "garage_max_level": 2,
+  "garage_price_paise": 45000000,
+  "crew_wage_paise": 95000,
+  "crew_joining_paise": 300000,
+  "crew_idle_percent": 14,
+  "crew_km": 190,
+  "crew_names": ["Manjunath", "Shivanna", "Salma", "Basavaraj", "Lakshmi", "Imran", "Ravi", "Geetha"]
+ },
+ "traffic": {
+  "window_m": 900.0,
+  "towns": [
+   {
+    "name": "sira_main",
+    "nodes": ["n1427172224", "n11888270917"],
+    "density": 14.0,
+    "kmh": 32
+   },
+   {
+    "name": "sira_east",
+    "nodes": ["n1427172224", "n13167181639"],
+    "density": 10.0,
+    "kmh": 38
+   }
+  ]
+ },
+ "spawns": {
+  "spawn_1": {
+   "via": ["nb_in", "nb_out"],
+   "s": 60.0,
+   "v": 0.0,
+   "text": "South end, northbound towards Chitradurga"
+  },
+  "spawn_2": {
+   "via": ["sb_in", "sb_out"],
+   "s": 60.0,
+   "v": 0.0,
+   "text": "North end, southbound towards Tumakuru"
+  },
+  "spawn_3": {
+   "via": ["nb_in", "F1_in"],
+   "s": 8600.0,
+   "v": 0.0,
+   "text": "Northbound, about 1 km before the dhaba exit"
+  }
+ },
+ "bench": {
+  "junction": {
+   "via": ["nb_in", "F1_in", "F1_a0", "F1_a1", "F1_out", "nb_out"],
+   "s": 9100.0,
+   "v": 16.0
+  },
+  "highway": {
+   "via": ["nb_in", "nb_out"],
+   "s": 5200.0,
+   "v": 18.0
+  },
+  "town": {
+   "via": ["n1427172224", "n11888270917"],
+   "s": 30.0,
+   "v": 0.0
+  }
+ }
+}

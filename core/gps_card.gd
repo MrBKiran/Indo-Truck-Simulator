@@ -16,6 +16,12 @@ func set_state(i: Dictionary, second: String) -> void:
 		line2 = second
 		queue_redraw()
 
+# One line of text, made smaller until it fits: an instruction that is cut off is worse than a small one.
+func _fit(f: Font, at: Vector2, text: String, room: float, px: int, col: Color) -> void:
+	while px > 12 and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room:
+		px -= 1
+	draw_string(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, room, px, col)
+
 # The layout for the unit on the dashboard: a big arrow, the distance, the instruction, then the time and weather.
 func _draw_unit(w: float, h: float) -> void:
 	draw_rect(Rect2(0, 0, w, h), Color("10231f"))
@@ -32,7 +38,7 @@ func _draw_unit(w: float, h: float) -> void:
 		words = words.substr(0, at)
 	var col := ARROW if bool(info.get("ok", false)) else Color("ffb349")
 	draw_string(f, Vector2(194, 128), far, HORIZONTAL_ALIGNMENT_LEFT, w - 204, 72, col)
-	draw_string(f, Vector2(20, 226), words, HORIZONTAL_ALIGNMENT_LEFT, w - 36, 40, col)
+	_fit(f, Vector2(20, 226), words, w - 36.0, 40, col)
 	draw_string(f, Vector2(20, h - 18), line2, HORIZONTAL_ALIGNMENT_LEFT, w - 36, 32, Color("a9d6cc"))
 
 func _draw() -> void:
@@ -48,7 +54,7 @@ func _draw() -> void:
 	_arrow(c, h * 0.3, String(info.get("turn", "none")), int(info.get("arrow", 0)))
 	var f := ThemeDB.fallback_font
 	var col := ARROW if bool(info.get("ok", false)) else Color("ffb349")
-	draw_string(f, Vector2(h + 6.0, h * 0.5 - 2.0), String(info.get("text", "")), HORIZONTAL_ALIGNMENT_LEFT, w - h - 14.0, 19, col)
+	_fit(f, Vector2(h + 6.0, h * 0.5 - 2.0), String(info.get("text", "")), w - h - 14.0, 19, col)
 	draw_string(f, Vector2(h + 6.0, h - 12.0), line2, HORIZONTAL_ALIGNMENT_LEFT, w - h - 14.0, 13, Color("a9d6cc"))
 
 # Draws the arrow for a manoeuvre: straight on, turns, slip road, merge, U-turn, arrival, or a cross when lost.

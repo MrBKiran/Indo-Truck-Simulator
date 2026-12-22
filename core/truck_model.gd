@@ -8,12 +8,13 @@ extends RefCounted
 # Caller: art.gd make_truck(), for the yard and the road scene. build() returns:
 #   "root"    the node to place and turn in the world
 #   "body"    chassis, cab and bed; the scene pitches and rolls it with the suspension
-#   "wheels"  four hubs in the order (left front, left rear, right front, right rear); the scene spins them
+#   "wheels"  the hubs, left side front to back, then the right side (six with a third axle); the scene spins them
 #             (rotation.x) and steers the front pair (rotation.y)
 #   "freight" the tarpaulin load, shown only while cargo is on board
 
 const MeshKit = preload("res://core/mesh_kit.gd")
 const Look = preload("res://core/look.gd")
+const TruckBodies = preload("res://core/truck_bodies.gd")
 
 const PAINT := Color("c4571c")          # cab: marigold orange
 const PAINT_DK := Color("7c2f12")
@@ -48,38 +49,88 @@ const TYRE_R := 0.51
 const BED_Z0 := -1.82
 const BED_Z1 := 4.46
 
-static func build(parent: Node3D) -> Dictionary:
+static var _paint := PAINT
+static var _paint_dk := PAINT_DK
+static var _board := BLUE
+static var _cache := {}                  # what was built -> meshes, so changing trucks never waits for one
+
+const REAR_Z := {2: [2.4], 3: [1.78, 3.02]}
+
+# opts: "body" (open, box, reefer, tanker, tipper, container), "paint", "board" (html colours), "axles" (2 or 3) and
+# "scale". Nothing given is the first truck of the game. The result also has "scale" and "tyre_r" (as drawn).
+static func build(parent: Node3D, opts := {}) -> Dictionary:
+	var kind := String(opts.get("body", "open"))
+	var axles := int(opts.get("axles", 2))
+	var size := float(opts.get("scale", 1.0))
+	var m := _meshes(kind, axles, Color(String(opts.get("paint", "c4571c"))), Color(String(opts.get("board", "17506b"))))
 	var root := Node3D.new()
 	parent.add_child(root)
+	var frame_node := root
+	if size != 1.0:                      # a smaller truck: everything inside the root is scaled, the root itself never is
+		frame_node = Node3D.new()
+		root.add_child(frame_node)
+		frame_node.scale = Vector3.ONE * size
 	var body := Node3D.new()
-	root.add_child(body)
-	var k := MeshKit.new()
-	_chassis(k)
-	_cab(k)
-	_bed(k)
-	_rear(k)
-	k.shade_below(0.3, 1.5, 0.62)
-	body.add_child(_instance(k))
-	_labels(body)
+	frame_node.add_child(body)
+	body.add_child(_holder(m["truck"]))
+	_labels(body, kind)
 	var wheels: Array = []
 	for s: float in [-1.0, 1.0]:
-		for z: float in [-2.6, 2.4]:
+		for z: float in [-2.6] + (REAR_Z[axles] as Array):
 			var hub := Node3D.new()
-			root.add_child(hub)
+			frame_node.add_child(hub)
 			hub.position = Vector3(s * 1.01, TYRE_R, z)
-			hub.add_child(_instance(wheel_kit(s, z > 0.0)))
+			hub.add_child(_holder(m["wheel%d%d" % [int(s), int(z > 0.0)]]))
 			wheels.append(hub)
 	var freight := Node3D.new()
 	body.add_child(freight)
-	var tarp := MeshKit.new()
-	_tarp(tarp)
-	freight.add_child(_instance(tarp))
-	return {"root": root, "body": body, "wheels": wheels, "freight": freight}
+	if m["load"] != null:
+		freight.add_child(_holder(m["load"]))
+	return {"root": root, "body": body, "wheels": wheels, "freight": freight, "scale": size, "tyre_r": TYRE_R * size}
 
-static func _instance(kit: MeshKit) -> MeshInstance3D:
+static func _holder(mesh: Mesh) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = kit.to_mesh(Look.solid())
+	mi.mesh = mesh
 	return mi
+
+static func _meshes(kind: String, axles: int, paint: Color, board: Color) -> Dictionary:
+	var key := "%s|%d|%s|%s" % [kind, axles, paint.to_html(), board.to_html()]
+	if _cache.has(key):
+		return _cache[key]
+	_paint = paint
+	_paint_dk = PAINT_DK if paint == PAINT else paint.darkened(0.42)
+	_board = board
+	var rear: Array = REAR_Z[axles]
+	var k := MeshKit.new()
+	_chassis(k, rear)
+	_cab(k)
+	if kind == "open":
+		_bed(k)
+	else:
+		TruckBodies.add(k, kind, board, BED_Z0, BED_Z1)
+	_rear(k, kind == "open", rear)
+	k.shade_below(0.3, 1.5, 0.62)
+	var out := {"truck": k.to_mesh(Look.solid()), "load": null}
+	if kind == "open" or kind == "tipper":
+		var l := MeshKit.new()
+		if kind == "open":
+			_tarp(l)
+		else:
+			TruckBodies.heap(l, BED_Z0, BED_Z1)
+		out["load"] = l.to_mesh(Look.solid())
+	for s: int in [-1, 1]:
+		for dual: int in [0, 1]:
+			var wk := "wheel%d%d" % [s, dual]
+			if not _cache.has(wk):
+				_cache[wk] = wheel_kit(float(s), dual == 1).to_mesh(Look.solid())
+			out[wk] = _cache[wk]
+	_cache[key] = out
+	return out
+
+# Builds every truck of the game's list now, so that no frame of the drive has to wait for one.
+static func warm(models: Array) -> void:
+	for o: Dictionary in models:
+		_meshes(String(o.get("body", "open")), int(o.get("axles", 2)), Color(String(o.get("paint", "c4571c"))), Color(String(o.get("board", "17506b"))))
 
 # ---------------------------------------------------------------- the cab's curved shell
 # u runs round the cab from the middle of the front (0) to the right (+) and left (-), in metres along the surface.
@@ -140,10 +191,10 @@ static func _cab(k: MeshKit) -> void:
 	var ys: Array[float] = [Y0, 1.3, 1.7, 2.1, 2.5, 2.9, 3.26, 3.36, 3.44, 3.49, Y1 - 0.001]
 	for i in us.size() - 1:
 		for j in ys.size() - 1:
-			patch(k, us[i], us[i + 1], ys[j], ys[j + 1], 0.0, 1, 1, PAINT if j > 0 else PAINT_DK)
-	k.quad(Vector3(-0.94, Y1, -4.02), Vector3(0.94, Y1, -4.02), Vector3(0.94, Y1, ZB), Vector3(-0.94, Y1, ZB), Vector3.UP, PAINT)
-	k.quad(Vector3(-HW, Y0, ZB), Vector3(HW, Y0, ZB), Vector3(HW, 3.26, ZB), Vector3(-HW, 3.26, ZB), Vector3.BACK, PAINT)
-	k.quad(Vector3(-HW, 3.26, ZB), Vector3(HW, 3.26, ZB), Vector3(0.94, Y1, ZB), Vector3(-0.94, Y1, ZB), Vector3.BACK, PAINT)
+			patch(k, us[i], us[i + 1], ys[j], ys[j + 1], 0.0, 1, 1, _paint if j > 0 else _paint_dk)
+	k.quad(Vector3(-0.94, Y1, -4.02), Vector3(0.94, Y1, -4.02), Vector3(0.94, Y1, ZB), Vector3(-0.94, Y1, ZB), Vector3.UP, _paint)
+	k.quad(Vector3(-HW, Y0, ZB), Vector3(HW, Y0, ZB), Vector3(HW, 3.26, ZB), Vector3(-HW, 3.26, ZB), Vector3.BACK, _paint)
+	k.quad(Vector3(-HW, 3.26, ZB), Vector3(HW, 3.26, ZB), Vector3(0.94, Y1, ZB), Vector3(-0.94, Y1, ZB), Vector3.BACK, _paint)
 	# a cream band with thin yellow lines round the waist
 	patch(k, -3.38, 3.38, 1.98, 2.12, 0.014, 44, 2, CREAM)
 	patch(k, -3.38, 3.38, 2.13, 2.15, 0.014, 44, 1, YELLOW)
@@ -171,7 +222,7 @@ static func _cab(k: MeshKit) -> void:
 	frame(k, -0.70, 0.70, 1.30, 1.90, 0.035, 0.03, 6, CHROME)
 	# visor over the windscreen with marker lamps, and a board above it
 	k.kind = MeshKit.M_PAINT
-	k.bevel_box(Vector3(0, 3.27, -4.47), Vector3(2.28, 0.07, 0.36), 0.03, PAINT_DK)
+	k.bevel_box(Vector3(0, 3.27, -4.47), Vector3(2.28, 0.07, 0.36), 0.03, _paint_dk)
 	k.bevel_box(Vector3(0, 3.60, -4.02), Vector3(1.72, 0.26, 0.07), 0.02, BLUE)
 	k.kind = MeshKit.M_CHROME
 	k.bevel_box(Vector3(0, 3.60, -3.99), Vector3(1.80, 0.32, 0.05), 0.015, CHROME)
@@ -239,18 +290,20 @@ static func _cab(k: MeshKit) -> void:
 		k.lathe(Vector3(x, 3.60, -3.45), PackedVector2Array([Vector2(0.018, 0.5), Vector2(0.018, 0.1), Vector2(0.03, 0.0), Vector2(0.06, -0.08)]), 8, CHROME, 2)
 
 # ---------------------------------------------------------------- chassis and running gear
-static func _chassis(k: MeshKit) -> void:
+static func _chassis(k: MeshKit, rear: Array) -> void:
+	var third := rear.size() > 1
 	k.kind = MeshKit.M_STEEL
 	for s: float in [-1.0, 1.0]:
 		k.box(Vector3(s * 0.45, 0.88, 0.2), Vector3(0.10, 0.26, 8.3), BLACK)                      # frame rails
-		for z: float in [-2.6, 2.4]:                                                                 # leaf springs
+		for z: float in [-2.6] + rear:                                                               # leaf springs
 			for q in 4:
 				k.box(Vector3(s * 0.62, 0.62 + q * 0.035, z), Vector3(0.09, 0.025, 1.25 - q * 0.24), Color("3b4043"))
 	for z: float in [-3.7, -1.9, -0.2, 1.4, 3.2]:
 		k.box(Vector3(0, 0.9, z), Vector3(0.9, 0.12, 0.14), BLACK)
 	k.cylinder(Vector3(0, TYRE_R, -2.6), 0.07, 1.8, 8, BLACK, 0)
-	k.cylinder(Vector3(0, TYRE_R, 2.4), 0.09, 1.8, 8, BLACK, 0)
-	k.lathe(Vector3(0, 0.51, 2.4), PackedVector2Array([Vector2(0.0, -0.25), Vector2(0.16, -0.2), Vector2(0.24, 0.0), Vector2(0.16, 0.2), Vector2(0.0, 0.25)]), 12, Color("2c3134"), 2)
+	for z: float in rear:
+		k.cylinder(Vector3(0, TYRE_R, z), 0.09, 1.8, 8, BLACK, 0)
+		k.lathe(Vector3(0, 0.51, z), PackedVector2Array([Vector2(0.0, -0.25), Vector2(0.16, -0.2), Vector2(0.24, 0.0), Vector2(0.16, 0.2), Vector2(0.0, 0.25)]), 12, Color("2c3134"), 2)
 	k.cylinder(Vector3(0, 0.66, 0.7), 0.05, 3.2, 8, Color("33383b"), 2)
 	# fuel tank with straps on the right, battery box and toolbox on the left, exhaust
 	k.lathe(Vector3(0.86, 0.70, -0.95), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.25, 0.0), Vector2(0.28, 0.03), Vector2(0.28, 1.25), Vector2(0.25, 1.28), Vector2(0.0, 1.28)]), 18, Color("8d9498"), 2)
@@ -262,12 +315,13 @@ static func _chassis(k: MeshKit) -> void:
 	# side guards between the wheels
 	for s: float in [-1.0, 1.0]:
 		for y: float in [0.62, 0.86]:
-			k.bevel_box(Vector3(s * 1.18, y, 0.55), Vector3(0.04, 0.09, 2.3), 0.012, Color("9ba1a4"))
+			k.bevel_box(Vector3(s * 1.18, y, 0.15 if third else 0.55), Vector3(0.04, 0.09, 1.7 if third else 2.3), 0.012, Color("9ba1a4"))
 	# wheel arches and mudguards
 	k.kind = MeshKit.M_RUBBER
 	for s: float in [-1.0, 1.0]:
 		k.arc_band(-2.6, TYRE_R, 0.57, 0.60, minf(s * 0.82, s * 1.23), maxf(s * 0.82, s * 1.23), 8.0, 172.0, 14, BLACK)
-		k.arc_band(2.4, TYRE_R, 0.57, 0.60, minf(s * 0.72, s * 1.24), maxf(s * 0.72, s * 1.24), 8.0, 172.0, 14, BLACK)
+		for z: float in rear:
+			k.arc_band(z, TYRE_R, 0.57, 0.60, minf(s * 0.72, s * 1.24), maxf(s * 0.72, s * 1.24), 8.0, 172.0, 14, BLACK)
 
 # ---------------------------------------------------------------- the goods body
 # A flower painted on a board: petals round a centre. `out` is the way the board faces, `right` runs along it.
@@ -299,7 +353,7 @@ static func _bed(k: MeshKit) -> void:
 		k.kind = MeshKit.M_PAINT
 		k.box(Vector3(x, 1.20, zm), Vector3(0.09, 0.16, run), YELLOW)                                  # bottom rail
 		for q in 3:                                                                                      # three boards with gaps
-			k.box(Vector3(x, 1.45 + q * 0.335, zm), Vector3(0.045, 0.315, run - 0.04), BLUE)
+			k.box(Vector3(x, 1.45 + q * 0.335, zm), Vector3(0.045, 0.315, run - 0.04), _board)
 		k.bevel_box(Vector3(x, 2.33, zm), Vector3(0.10, 0.09, run), 0.02, YELLOW)                       # top rail
 		k.kind = MeshKit.M_STEEL
 		for q in 8:
@@ -308,7 +362,7 @@ static func _bed(k: MeshKit) -> void:
 		for q in 7:                                                                                      # a painted panel in every bay
 			var z := BED_Z0 + 0.05 + (q + 0.5) * (run - 0.10) / 7.0
 			var face := s * 1.2445
-			k.quad(Vector3(face, 1.32, z - 0.34), Vector3(face, 1.32, z + 0.34), Vector3(face, 1.585, z + 0.34), Vector3(face, 1.585, z - 0.34), out, BLUE_DK)
+			k.quad(Vector3(face, 1.32, z - 0.34), Vector3(face, 1.32, z + 0.34), Vector3(face, 1.585, z + 0.34), Vector3(face, 1.585, z - 0.34), out, _board.darkened(0.35))
 			k.quad(Vector3(face, 1.99, z - 0.34), Vector3(face, 1.99, z + 0.34), Vector3(face, 2.25, z + 0.34), Vector3(face, 2.25, z - 0.34), out, CREAM)
 			_flower(k, Vector3(face + s * 0.003, 1.785, z), Vector3(0, 0, 1), out, 0.145, PINK if q % 2 == 0 else YELLOW, CREAM if q % 2 == 0 else RED)
 			for e: float in [-0.23, 0.0, 0.23]:                                                           # a row of small diamonds on the cream band
@@ -317,7 +371,7 @@ static func _bed(k: MeshKit) -> void:
 	# headboard: boards to the height of the cab, then a guard of bars
 	k.kind = MeshKit.M_PAINT
 	for q in 3:
-		k.box(Vector3(0, 1.45 + q * 0.335, BED_Z0), Vector3(2.44, 0.315, 0.05), BLUE)
+		k.box(Vector3(0, 1.45 + q * 0.335, BED_Z0), Vector3(2.44, 0.315, 0.05), _board)
 	k.bevel_box(Vector3(0, 2.33, BED_Z0), Vector3(2.5, 0.09, 0.10), 0.02, YELLOW)
 	k.kind = MeshKit.M_STEEL
 	for x: float in [-1.2, -0.8, -0.4, 0.0, 0.4, 0.8, 1.2]:
@@ -326,11 +380,18 @@ static func _bed(k: MeshKit) -> void:
 	k.tube(PackedVector3Array([Vector3(-1.2, 2.82, BED_Z0), Vector3(1.2, 2.82, BED_Z0)]), 0.018, 6, RED)
 
 # ---------------------------------------------------------------- tailboard, lamps, plate, under-run bar, mud flaps
-static func _rear(k: MeshKit) -> void:
+static func _rear(k: MeshKit, tailboard: bool, axle_z: Array) -> void:
+	if tailboard:
+		_tailboard(k)
+	var out := Vector3.BACK
+	var dz := 0.50 if axle_z.size() > 1 else 0.0             # the mud flaps hang behind the last axle
+	_tail_lamps(k, out, dz)
+
+static func _tailboard(k: MeshKit) -> void:
 	var zf := BED_Z1 + 0.030                                                                          # the board's outer face
 	var out := Vector3.BACK
 	k.kind = MeshKit.M_PAINT
-	k.box(Vector3(0, 1.77, BED_Z1), Vector3(2.46, 1.06, 0.06), BLUE)
+	k.box(Vector3(0, 1.77, BED_Z1), Vector3(2.46, 1.06, 0.06), _board)
 	k.bevel_box(Vector3(0, 2.33, BED_Z1), Vector3(2.52, 0.10, 0.11), 0.025, YELLOW)
 	k.box(Vector3(0, 1.21, BED_Z1), Vector3(2.52, 0.14, 0.10), YELLOW)
 	# two painted panels with a border, a lotus each, and the words between them (see _labels)
@@ -340,7 +401,7 @@ static func _rear(k: MeshKit) -> void:
 		_flower(k, Vector3(s * 0.93, 1.98, zf + 0.007), Vector3.RIGHT, out, 0.17, PINK, YELLOW)
 		_flower(k, Vector3(s * 0.93, 1.56, zf + 0.007), Vector3.RIGHT, out, 0.17, YELLOW, RED)
 	k.quad(Vector3(-0.64, 1.98, zf + 0.002), Vector3(0.64, 1.98, zf + 0.002), Vector3(0.64, 2.24, zf + 0.002), Vector3(-0.64, 2.24, zf + 0.002), out, RED)
-	k.quad(Vector3(-0.64, 1.32, zf + 0.002), Vector3(0.64, 1.32, zf + 0.002), Vector3(0.64, 1.93, zf + 0.002), Vector3(-0.64, 1.93, zf + 0.002), out, BLUE_DK)
+	k.quad(Vector3(-0.64, 1.32, zf + 0.002), Vector3(0.64, 1.32, zf + 0.002), Vector3(0.64, 1.93, zf + 0.002), Vector3(-0.64, 1.93, zf + 0.002), out, _board.darkened(0.35))
 	# steel posts, hinges, latch rods and chains
 	k.kind = MeshKit.M_STEEL
 	for s: float in [-1.0, 1.0]:
@@ -349,7 +410,9 @@ static func _rear(k: MeshKit) -> void:
 		k.tube(PackedVector3Array([Vector3(s * 1.20, 2.26, zf + 0.04), Vector3(s * 1.05, 1.98, zf + 0.055), Vector3(s * 0.72, 1.86, zf + 0.05)]), 0.012, 4, CHROME)
 		for y: float in [1.27, 2.27]:
 			k.bevel_box(Vector3(s * 0.67, y, zf + 0.02), Vector3(0.12, 0.07, 0.05), 0.012, BLACK)
-	# light bar
+
+static func _tail_lamps(k: MeshKit, out: Vector3, dz: float) -> void:
+	k.kind = MeshKit.M_STEEL
 	k.bevel_box(Vector3(0, 0.98, 4.42), Vector3(2.46, 0.24, 0.10), 0.02, Color("2a2e31"))
 	k.kind = MeshKit.M_PLAIN
 	k.quad(Vector3(-0.27, 0.90, 4.4735), Vector3(0.27, 0.90, 4.4735), Vector3(0.27, 1.06, 4.4735), Vector3(-0.27, 1.06, 4.4735), out, PLATE)
@@ -362,16 +425,18 @@ static func _rear(k: MeshKit) -> void:
 		for x: float in [1.08, 0.88]:
 			k.lathe(Vector3(s * x, 0.98, 4.47), PackedVector2Array([Vector2(0.076, 0.012), Vector2(0.092, 0.010), Vector2(0.095, 0.0)]), 14, CHROME, 2)
 		k.kind = MeshKit.M_RUBBER
-		k.box(Vector3(s * 1.0, 0.42, 3.12), Vector3(0.56, 0.52, 0.025), BLACK)                         # mud flaps with a painted edge
+		k.box(Vector3(s * 1.0, 0.42, 3.12 + dz), Vector3(0.56, 0.52, 0.025), BLACK)                         # mud flaps with a painted edge
 		k.kind = MeshKit.M_PAINT
-		k.box(Vector3(s * 1.0, 0.26, 3.137), Vector3(0.50, 0.06, 0.012), YELLOW)
-		_flower(k, Vector3(s * 1.0, 0.47, 3.136), Vector3.RIGHT, out, 0.12, RED, CREAM)
+		k.box(Vector3(s * 1.0, 0.26, 3.137 + dz), Vector3(0.50, 0.06, 0.012), YELLOW)
+		_flower(k, Vector3(s * 1.0, 0.47, 3.136 + dz), Vector3.RIGHT, out, 0.12, RED, CREAM)
 		k.kind = MeshKit.M_STEEL
 		k.box(Vector3(s * 0.80, 0.74, 4.32), Vector3(0.07, 0.34, 0.07), BLACK)
 	k.bevel_box(Vector3(0, 0.56, 4.36), Vector3(2.34, 0.13, 0.08), 0.02, Color("2a2e31"))
 	k.kind = MeshKit.M_SIGN
 	for j in 9:
 		k.quad(Vector3(-1.12 + j * 0.25, 0.515, 4.4025), Vector3(-0.90 + j * 0.25, 0.515, 4.4025), Vector3(-0.90 + j * 0.25, 0.605, 4.4025), Vector3(-1.12 + j * 0.25, 0.605, 4.4025), out, RED if j % 2 == 0 else Color("e4e2d6"))
+	if dz > 0.0:
+		return
 	# the spare wheel under the tail
 	k.kind = MeshKit.M_RUBBER
 	k.lathe(Vector3(0, 0.62, 3.65), PackedVector2Array([Vector2(0.24, 0.0), Vector2(0.44, 0.02), Vector2(0.48, 0.10), Vector2(0.44, 0.20), Vector2(0.24, 0.22)]), 16, TYRE, 1)
@@ -389,10 +454,14 @@ static func _label(parent: Node3D, text: String, pos: Vector3, unit: float, col:
 	lb.position = pos
 	lb.rotation.y = turn
 
-static func _labels(body: Node3D) -> void:
-	_label(body, "HORN OK PLEASE", Vector3(0, 2.11, BED_Z1 + 0.035), 0.0032, CREAM)
-	_label(body, "KEEP DISTANCE", Vector3(0, 1.76, BED_Z1 + 0.035), 0.0034, YELLOW)
-	_label(body, "USE DIPPER AT NIGHT", Vector3(0, 1.50, BED_Z1 + 0.035), 0.0023, CREAM)
+static func _labels(body: Node3D, kind: String) -> void:
+	if kind == "open":
+		_label(body, "HORN OK PLEASE", Vector3(0, 2.11, BED_Z1 + 0.035), 0.0032, CREAM)
+		_label(body, "KEEP DISTANCE", Vector3(0, 1.76, BED_Z1 + 0.035), 0.0034, YELLOW)
+		_label(body, "USE DIPPER AT NIGHT", Vector3(0, 1.50, BED_Z1 + 0.035), 0.0023, CREAM)
+	else:
+		for l: Array in TruckBodies.words(kind, BED_Z1):
+			_label(body, String(l[0]), l[1], float(l[2]), l[3], float(l[4]))
 	_label(body, "KA 00 0000", Vector3(0, 0.98, 4.476), 0.0019, Color("151515"))
 	_label(body, "KA 00 0000", Vector3(0, 0.83, -4.709), 0.0019, Color("151515"), PI)
 	_label(body, "GOODS CARRIER", Vector3(0, 3.60, -4.060), 0.0042, CREAM, PI)

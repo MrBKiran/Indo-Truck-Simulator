@@ -124,9 +124,9 @@ def poly_distance(p, poly):
     return best
 
 
-def index_roads(roads):
+def index_roads(roads, bin_m=64.0):
     """roads: list of dicts with pts (E, N), h (heights), wl, wr (surface half widths), skip (set of segment indices)."""
-    idx = al.SegIndex(64.0)
+    idx = al.SegIndex(bin_m)
     for ei, r in enumerate(roads):
         for si in range(len(r["pts"]) - 1):
             if si in r["skip"]:
@@ -150,23 +150,76 @@ def platform_at(p, roads, idx, reach):
     return best_w, best_h
 
 
-def apply_platforms(base, roads, pads):
-    """Terrain = elevation model, pulled onto every road platform and facility pad. Returns a new Grid."""
-    g = Grid(base.x0, base.y0, base.step, base.nx, base.ny)
-    idx = index_roads(roads)
+def apply_platforms(base, roads, pads, keep=None):
+    """Terrain = elevation model, pulled onto every road platform and facility pad. Returns a new Grid.
+    keep: optional mask of the vertices a platform can reach; the others are copied unchanged."""
+    g = Grid(base.x0, base.y0, base.step, base.nx if keep is None else 2, base.ny if keep is None else 2)
+    g.nx, g.ny = base.nx, base.ny
+    idx = index_roads(roads) if keep is None else index_roads(roads, 24.0)
     reach = max(max(r["wl"], r["wr"]) for r in roads) + BLEND_M
+    boxes = [(min(q[0] for q in pad["poly"]) - BLEND_M, min(q[1] for q in pad["poly"]) - BLEND_M,
+              max(q[0] for q in pad["poly"]) + BLEND_M, max(q[1] for q in pad["poly"]) + BLEND_M) for pad in pads]
+    if keep is not None:
+        g.h = base.h[:]
     for j in range(g.ny):
-        for i in range(g.nx):
-            p = g.pos(i, j)
+        row = range(g.nx) if keep is None else [i for i, k in enumerate(keep[j * g.nx:(j + 1) * g.nx]) if k]
+        for i in row:
             b = base.h[j * g.nx + i]
+            p = g.pos(i, j)
             w, h = platform_at(p, roads, idx, reach)
-            for pad in pads:
+            for pad, bx in zip(pads, boxes):
+                if not (bx[0] <= p[0] <= bx[2] and bx[1] <= p[1] <= bx[3]):
+                    continue
                 dpad = poly_distance(p, pad["poly"])
                 wp = smoothstep(1.0 - dpad / BLEND_M)
                 if wp > w:
                     w, h = wp, pad["h"] - PLATFORM_DROP
             g.h[j * g.nx + i] = b * (1.0 - w) + h * w
     return g
+
+
+def _over(g, p):
+    """Highest the drawn ground can be at p (either way of splitting its square), and the four vertices round p."""
+    fx, fy = (p[0] - g.x0) / g.step, (p[1] - g.y0) / g.step
+    i, j = min(max(int(fx), 0), g.nx - 2), min(max(int(fy), 0), g.ny - 2)
+    u, v, k = fx - i, fy - j, j * g.nx + i
+    a, b, c, d = g.h[k], g.h[k + 1], g.h[k + g.nx], g.h[k + g.nx + 1]
+    one = a + (b - a) * u + (d - b) * v if u > v else a + (c - a) * v + (d - c) * u
+    two = a + (b - a) * u + (c - a) * v if u + v < 1.0 else d + (c - d) * (1.0 - u) + (b - d) * (1.0 - v)
+    return max(one, two), (k, k + 1, k + g.nx, k + g.nx + 1)
+
+
+def clear_roads(g, roads, passes=12):
+    """Lowers the ground (g, changed in place) wherever it would cover a road surface, for instance a service road at the
+    foot of a high approach. What then stands above the land gets a retaining wall in the game. Returns (vertices, passes)."""
+    spots = []
+    for r in roads:
+        pts, tan = r["pts"], al.tangents(r["pts"])
+        for si in range(len(pts) - 1):
+            if si in r["skip"]:
+                continue
+            (ax, ay), (bx, by), (t0, t1) = pts[si], pts[si + 1], (tan[si], tan[si + 1])
+            for f in (0.0, 0.5):
+                x, y, h = ax + (bx - ax) * f, ay + (by - ay) * f, r["h"][si] * (1 - f) + r["h"][si + 1] * f - 0.12
+                tx, ty = t0[0] * (1 - f) + t1[0] * f, t0[1] * (1 - f) + t1[1] * f
+                for w in (-r["wr"], -r["wr"] / 2.0, 0.0, r["wl"] / 2.0, r["wl"]):
+                    spots.append(((x - ty * w, y + tx * w), h))
+    moved = set()
+    for n in range(passes):
+        cut, left = {}, []
+        for p, h in spots:
+            top, corners = _over(g, p)
+            if top > h + 0.005:
+                left.append((p, h))
+                for k in corners:
+                    cut[k] = max(cut.get(k, 0.0), top - h)
+        if not cut:
+            return len(moved), n
+        for k, c in cut.items():
+            g.h[k] -= c
+        moved.update(cut)
+        spots = left
+    return len(moved), passes
 
 
 def place_trees(seed, bounds, grid, roads, pads, blocks, spacing=26.0, clear_m=7.0, limit=20000):

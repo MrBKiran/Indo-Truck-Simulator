@@ -72,6 +72,15 @@ var start_l := 160.0
 var l_per_kwh := 0.25
 var idle_l_per_h := 2.5
 
+# What the business side and the model need to know about the truck.
+var cargo_pos_mm := 3500            # where the middle of a load sits behind the front axle
+var body := "open"                  # open, box, reefer, tanker, tipper or container
+var size := "medium"                # light, medium or heavy
+var axles := 2                      # 3: the two rear axles count as one group
+var model := {}                     # options for core/truck_model.gd
+var price_paise := 0
+var crew_day_paise := 0             # what a hired driver brings in on an ordinary day, after diesel and tolls
+
 static func load_default(truck_id: String = "rigid_4x2_unbranded"):
 	var file := Data.trucks()
 	var spec = load("res://core/vehicle_spec.gd").new()
@@ -82,8 +91,39 @@ static func load_default(truck_id: String = "rigid_4x2_unbranded"):
 	if typeof(all) != TYPE_DICTIONARY or not all.has(truck_id):
 		spec.errors.append("unknown truck " + truck_id)
 		return spec
-	spec.build(truck_id, all[truck_id])
+	spec.build(truck_id, full_def(all, truck_id))
 	return spec
+
+# A truck may name a "base" truck and list only what differs from it.
+static func full_def(all: Dictionary, truck_id: String) -> Dictionary:
+	var d: Dictionary = all[truck_id]
+	if not d.has("base"):
+		return d
+	var out: Dictionary = (all[String(d["base"])] as Dictionary).duplicate(true)
+	_merge(out, d)
+	return out
+
+static func _merge(into: Dictionary, d: Dictionary) -> void:
+	for k in d:
+		if typeof(d[k]) == TYPE_DICTIONARY and typeof(into.get(k)) == TYPE_DICTIONARY:
+			_merge(into[k], d[k])
+		else:
+			into[k] = d[k]
+
+static func all_ids() -> Array:
+	var file := Data.trucks()
+	return file["data"]["trucks"].keys() if file["ok"] else []
+
+# "3-axle tanker, up to 17.6 t"
+func short_text() -> String:
+	return "%d-axle, %s, up to %.1f t" % [axles, BODY_TEXT.get(body, body), payload_kg() / 1000.0]
+
+const BODY_TEXT := {"open": "open body", "box": "closed box", "reefer": "refrigerated box", "tanker": "tanker", "tipper": "tipper", "container": "container carrier"}
+
+# The heaviest load that breaks no axle or gross limit with the load in its usual place.
+func payload_kg() -> int:
+	var share := float(cargo_pos_mm) / float(wheelbase_mm())
+	return int(minf(minf((rear_cap_kg - rear_empty_kg) / share, (front_cap_kg - front_empty_kg) / maxf(1.0 - share, 0.001)), float(gvw_cap_kg - tare_kg)))
 
 func wheelbase_mm() -> int:
 	return roundi(wheelbase_m * 1000.0)
@@ -171,6 +211,13 @@ func build(truck_id: String, d: Dictionary) -> void:
 	start_l = _num(d, "fuel.start_l", start_l)
 	l_per_kwh = _num(d, "fuel.l_per_kwh", l_per_kwh)
 	idle_l_per_h = _num(d, "fuel.idle_l_per_h", idle_l_per_h)
+	cargo_pos_mm = int(d.get("cargo_pos_mm", cargo_pos_mm))
+	model = d.get("model", {})
+	body = String(model.get("body", body))
+	axles = int(model.get("axles", axles))
+	size = String(d.get("size", size))
+	price_paise = int(d.get("price_paise", 0))
+	crew_day_paise = int(d.get("crew_day_paise", 0))
 	_read_curves(d)
 	_validate()
 

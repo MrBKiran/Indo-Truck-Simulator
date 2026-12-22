@@ -36,6 +36,34 @@ static func station(map: RoadMap, ei: int, q: Vector2) -> Dictionary:
 			best = {"s": float(cum[i]) + u * sqrt(l2), "t": ab.normalized(), "d": d}
 	return best
 
+# On a depot's concrete the truck has room to turn round. When the way back is much shorter than driving on, says so;
+# otherwise the guidance is the usual one for the depot's road.
+func update_yard(map: RoadMap, pos: Vector2, yaw: float, edge: int, goal: Dictionary) -> Dictionary:
+	if edge >= 0 and int(goal.get("edge", -1)) != edge:
+		var st := station(map, edge, pos)
+		var fwd: bool = (st["t"] as Vector2).dot(heading(yaw)) >= 0.0
+		var k := "yard/%d/%d/%s" % [edge, 1 if fwd else 0, String(goal["node"])]
+		if k != _yard_key:
+			_yard_key = k
+			var on := map.route_after(edge, fwd, String(goal["node"]))
+			var back := {"ok": false} if bool(map.edges[edge]["oneway"]) else map.route_after(edge, not fwd, String(goal["node"]))
+			# Both routes count the whole of this road; take off the part that lies behind the truck.
+			var s := float(st["s"])
+			var rest := float(map.edges[edge]["len"]) - s
+			var on_m := float(on.get("length", 0.0)) - (s if fwd else rest)
+			var back_m := float(back.get("length", 0.0)) - (rest if fwd else s)
+			_yard_back = bool(back["ok"]) and (not bool(on["ok"]) or back_m + 200.0 < on_m)
+			_yard_m = back_m + float(goal.get("tail_m", 0.0))
+		if _yard_back:
+			key = ""
+			info = {"ok": true, "text": "Turn round at the yard, then %s to %s" % [_dist_text(_yard_m), String(goal.get("name", "the depot"))], "dist_m": _yard_m, "to_turn_m": 0.0, "turn": "uturn", "arrow": 2}
+			return info
+	return update(map, pos, yaw, edge, goal)
+
+var _yard_key := ""
+var _yard_back := false
+var _yard_m := 0.0
+
 # goal: {"node": String, "tail_m": float, "edge": int, "station_m": float, "name": String}
 func update(map: RoadMap, pos: Vector2, yaw: float, edge: int, goal: Dictionary) -> Dictionary:
 	var gname := String(goal.get("name", "the depot"))
@@ -45,6 +73,10 @@ func update(map: RoadMap, pos: Vector2, yaw: float, edge: int, goal: Dictionary)
 	var e: Dictionary = map.edges[edge]
 	var st := station(map, edge, pos)
 	var fwd: bool = (st["t"] as Vector2).dot(heading(yaw)) >= 0.0
+	if e["kind"] == "street":                            # residential streets are on no route
+		key = ""
+		info = {"ok": false, "text": "Small street: drive back to the main road", "dist_m": 0.0, "to_turn_m": 0.0, "turn": "off", "arrow": 0}
+		return info
 	if int(goal.get("edge", -1)) == edge:
 		var ahead := (float(goal["station_m"]) - float(st["s"])) * (1.0 if fwd else -1.0)
 		var arrow := 0

@@ -62,7 +62,7 @@ static func pixel(mark: String, wl: float, wr: float, pl: float, pr: float, x: i
 			col = PAINT
 		elif (absf(lat - 1.75) < half_line or absf(lat + 1.75) < half_line) and along < DASH:
 			col = PAINT
-	elif mark == "two_way":
+	elif mark == "two_way" or mark == "one_way":
 		if absf(lat - (pl - 0.25)) < half_line or absf(lat + (pr - 0.25)) < half_line:
 			col = PAINT
 		elif absf(lat) < half_line and along < DASH:

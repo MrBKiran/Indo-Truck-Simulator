@@ -1,7 +1,7 @@
 {
 	"version": 1,
 	"note": "How each part of India looks in the game: soil, ground cover, plants, land shape and air. Written from general school-geography knowledge of India's soil groups and physical regions; it is game art direction, not a soil or land-cover survey. soil and cover give a photo texture and the average colour (sRGB) it is shown in; cover's number is how much of the open land it takes. Only the Sira pilot has a real road so far; the other regions can be previewed on that road with the O key.",
-	"maps": {"nh48_sira": "deccan_red"},
+	"maps": {"nh48_sira": "deccan_red", "nh48_sira_pilot": "deccan_red", "nh48_sira_30km": "deccan_red"},
 	"order": ["deccan_red", "deccan_black", "thar", "aravali", "vindhya", "gangetic", "himalaya", "ladakh", "western_ghats", "northeast", "eastern_ghats", "west_coast", "east_coast", "islands"],
 	"regions": {
 		"deccan_red": {

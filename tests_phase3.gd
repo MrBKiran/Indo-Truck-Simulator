@@ -725,20 +725,22 @@ func test_traffic() -> void:
 	check(kinds_seen.size() >= 6, "TRF 02 the mix includes cars, bikes, autos, buses, trucks and tractors (%d kinds present)" % kinds_seen.size())
 	var worst := 0
 	var wrong_speed := 0
-	var t0 := Time.get_ticks_usec()
+	var took := PackedFloat64Array()                         # ms per simulated second, the traffic code alone
 	for sec in 240:
+		var t0 := Time.get_ticks_usec()
 		for i in 60:
 			t.step(DT, far_player())
+		took.append(float(Time.get_ticks_usec() - t0) / 1000.0)
 		worst += overlaps(t)
 		for v: Dictionary in t.vehicles:
 			if bool(v["alive"]) and (float(v["v"]) < -0.001 or float(v["v"]) > float(v["vdes"]) * 1.02 + 0.1):
 				wrong_speed += 1
-	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
+	took.sort()                                              # the median second: other programs on the computer disturb an average
 	check(worst == 0, "TRF 03 in four simulated minutes of dense traffic no two vehicles ever overlap")
 	check(wrong_speed == 0, "TRF 04 nobody reverses or exceeds the speed they wanted")
 	check(int(t.stats["lane_changes"]) >= 1 and int(t.stats["respawns"]) >= 1, "TRF 05 faster vehicles overtake and vehicles that leave the pilot return at its start (%d lane changes, %d respawns)" % [int(t.stats["lane_changes"]), int(t.stats["respawns"])])
-	var per_tick := ms / float(maxi(int(t.stats["ticks"]), 1))
-	check(per_tick < 3.0, "TRF 06 one 30 Hz traffic tick costs %.2f ms on average with %d vehicles (worst %.2f ms)" % [per_tick, t.count_alive(), float(t.stats["max_ms"])])
+	var per_tick := took[120] * 240.0 / float(maxi(int(t.stats["ticks"]), 1))
+	check(per_tick < 3.0, "TRF 06 one 30 Hz traffic tick costs %.2f ms (median) with %d vehicles (worst %.2f ms)" % [per_tick, t.count_alive(), float(t.stats["max_ms"])])
 	# Car following: a faster vehicle that cannot change lane queues behind a slow one.
 	var f := new_traffic("off")
 	var lead := plant(f, 0, "tractor", 300.0, 0, 5.0, 5.0)
@@ -928,6 +930,7 @@ func scene_park(r, site_id: String) -> void:
 func test_scene() -> void:
 	Controls.install()
 	var r = load("res://road.tscn").instantiate()
+	r.map_dir = "res://map/nh48_sira/"          # the 3.65 km pilot: these checks and views know its places
 	r.save_path = "user://test_scene_save.json"           # never touch a player's real save
 	r.auto_path = "user://test_scene_auto.json"
 	root.add_child(r)
@@ -957,10 +960,10 @@ func test_scene() -> void:
 	var wallet0: int = r.job.wallet_paise()
 	key(r, KEY_ENTER)
 	check(r.veh.cargo_kg == 8000 and r.job.wallet_paise() == wallet0, "SCN 08 a second Enter does not load or pay twice")
-	# J and M only change the order while it is still on the board
+	# J and E only change the order while it is still on the board
 	var m0: String = r.job.mode
-	key(r, KEY_M)
-	check(r.job.mode == m0 and String(r.job.last_result["code"]) == "busy", "SCN 09 M is refused while a load is on board (%s)" % String(r.job.last_result["text"]))
+	key(r, KEY_E)
+	check(r.job.mode == m0 and String(r.job.last_result["code"]) == "busy", "SCN 09 E is refused while a load is on board (%s)" % String(r.job.last_result["text"]))
 	# T (practice load) must not disturb a real order
 	var kg0: int = r.veh.cargo_kg
 	key(r, KEY_T)

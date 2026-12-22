@@ -10,6 +10,7 @@ extends RefCounted
 const SiteModels = preload("res://core/site_models.gd")
 const Collision = preload("res://core/collision.gd")
 const Money = preload("res://core/money.gd")
+const DepotModels = preload("res://core/depot_models.gd")
 
 const GANTRY_X_LEFT := -8.2           # local x of the pillars: the verge on the left of travel ...
 const GANTRY_X_RIGHT := 7.6           # ... and the median on the right
@@ -25,15 +26,21 @@ func setup(run_in, map_in) -> void:
 	map = map_in
 	items.clear()
 	keep.clear()
-	for id in ["A", "B"]:
-		_building(String(id), "warehouse")
-		_paint(String(id), Color("f0c020"))
-	_building("FUEL", "fuel")
-	_paint("FUEL", Color("4fd0e0"))
+	for id: String in run.sites:
+		match String(run.sites[id]["kind"]):
+			"depot":
+				if run.sites[id].has("building_y") and run.cfg["depots"][id].has("bay_offset_m"):
+					_yard(id)
+				else:
+					_building(id, "warehouse")
+				_paint(id, Color("f0c020"))
+			"fuel":
+				_building(id, "fuel")
+				_paint(id, Color("4fd0e0"))
 	for g: Dictionary in run.gates:
 		_gate(g)
 	for it: Dictionary in items:                 # built now, so that no frame of the drive has to wait for one
-		if String(it["kind"]) != "paint":
+		if not String(it["kind"]) in ["paint", "apron", "yard"]:
 			_model(it)
 
 # local (x right, z back) of an object that faces `face` and stands at `origin` -> world plan position
@@ -71,6 +78,29 @@ func _building(id: String, kind: String) -> void:
 	keep.append(Vector3(bc2.x, bc2.y, 10.0))
 	items.append(it)
 
+# A depot of the long map: its yard and buildings by type, and the concrete between the road and the yard.
+func _yard(id: String) -> void:
+	var s: Dictionary = run.sites[id]
+	var def: Dictionary = run.cfg["depots"][id]
+	var bc: Vector2 = s["building_c"]
+	var face: Vector2 = s["face"]
+	var y := float(s["building_y"])
+	var road_z := float(def["building_offset_m"])
+	var m := DepotModels.build(String(s["type"]), Color(String(def["wall"])), Color(String(def["trim"])), road_z)
+	var it := {"id": id, "kind": "yard", "pos": Vector3(bc.x, y, bc.y), "yaw": yaw_of(face), "boxes": [], "model": m, "paint": null, "name": String(s["name"]), "cell": map.cell_of(bc.x, bc.y)}
+	for i in (m["boxes"] as Array).size():
+		var b: Array = m["boxes"][i]
+		it["boxes"].append(_obb("%s_b%d" % [id, i], world_of(bc, face, float(b[0]), float(b[1])), float(b[2]), float(b[3]), face, y - 1.5, y + float(b[4])))
+	items.append(it)
+	var out: Vector2 = -face
+	var rc: Vector2 = s["road_c"]
+	items.append({"id": "apron_" + id, "kind": "apron", "pos": Vector3.ZERO, "yaw": 0.0, "boxes": [], "model": {}, "cell": map.cell_of(rc.x + out.x * 8.0, rc.y + out.y * 8.0),
+		"paint": DepotModels.apron(rc, s["axis"], out, 21.0, 3.3, 16.8, func(q: Vector2) -> float: return map.paving_h(q.x, q.y))})
+	keep.append(Vector3(bc.x, bc.y, 24.0))
+	for a: float in [-14.0, 0.0, 14.0]:
+		var q: Vector2 = rc + (s["axis"] as Vector2) * a + out * 9.0
+		keep.append(Vector3(q.x, q.y, 11.0))
+
 func _obb(id: String, c: Vector2, hx: float, hz: float, face: Vector2, y0: float, y1: float) -> Dictionary:
 	return {"id": "site_" + id, "cx": c.x, "cz": c.y, "hx": hx, "hz": hz, "yaw": yaw_of(face), "y0": y0, "y1": y1}
 
@@ -99,9 +129,9 @@ func _paint(id: String, col: Color) -> void:
 	for corner in [[1.0, 1.0], [1.0, -1.0], [-1.0, -1.0], [-1.0, 1.0]]:
 		var q: Vector2 = c + f * (float(corner[0]) * hl) + left * (float(corner[1]) * hw)
 		var sf: Dictionary = map.surface(q.x, q.y, float(s["y"]), -1)
-		pts.append(Vector3(q.x, float(sf["y"]) + 0.05, q.y))
+		pts.append(Vector3(q.x, map.paving_h(q.x, q.y) + 0.10 if map.on_apron(q) else float(sf["y"]) + 0.05, q.y))
 	var it := {"id": "paint_" + id, "kind": "paint", "pos": Vector3(c.x, float(s["y"]), c.y), "yaw": yaw_of(f), "boxes": [], "model": {},
-		"paint": SiteModels.bay_outline(pts, col), "letter": id if id != "FUEL" else "FUEL", "hl": hl, "letter_col": col}
+		"paint": SiteModels.bay_outline(pts, col), "letter": "FUEL" if String(s["kind"]) == "fuel" else id, "hl": hl, "letter_col": col}
 	it["cell"] = map.cell_of(c.x, c.y)
 	items.append(it)
 
@@ -139,12 +169,16 @@ func populate(root: Node3D, k: Vector2i, world: Collision) -> Array:
 		holder.name = String(it["id"])
 		root.add_child(holder)
 		match String(it["kind"]):
-			"warehouse", "fuel", "gantry":
+			"warehouse", "fuel", "gantry", "yard":
 				var m := _model(it)
 				var mi := MeshInstance3D.new()
 				mi.mesh = m["mesh"]
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 				holder.add_child(mi)
+				if m.has("extra"):
+					var mx := MeshInstance3D.new()
+					mx.mesh = m["extra"]
+					holder.add_child(mx)
 				holder.position = it["pos"]
 				holder.rotation = Vector3(0.0, float(it["yaw"]), 0.0)
 				for l: Dictionary in m["labels"]:
@@ -152,6 +186,11 @@ func populate(root: Node3D, k: Vector2i, world: Collision) -> Array:
 					if String(l.get("tag", "")) == "name":
 						text = String(it["name"])
 					holder.add_child(_label(l, text))
+			"apron":
+				var ma := MeshInstance3D.new()
+				ma.mesh = it["paint"]
+				ma.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				holder.add_child(ma)
 			"paint":
 				var mi := MeshInstance3D.new()
 				mi.mesh = it["paint"]
@@ -186,7 +225,7 @@ func _model(it: Dictionary) -> Dictionary:
 		"warehouse":
 			m = SiteModels.warehouse(Color("1d6b7a") if String(it["id"]) == "A" else Color("8a3b2f"), Color("e6dfca"))
 		"fuel":
-			m = SiteModels.fuel_station("%s / L" % Money.to_text(int(run.cfg["fuel"]["price_paise_per_l"])))
+			m = SiteModels.fuel_station("%s / L" % Money.to_text(int(run.sites[String(it["id"])].get("price", run.cfg.get("fuel", {}).get("price_paise_per_l", 0)))))
 		_:
 			m = SiteModels.toll_gantry(GANTRY_X_LEFT, GANTRY_X_RIGHT, LANE_X, "FASTag  %s" % Money.to_text(int(it["fee_paise"])), String(it["plaza"]))
 	it["model"] = m

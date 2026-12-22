@@ -1,0 +1,8 @@
+Indo Truck Simulator  -  map data credits
+
+Road network and amenity points: (c) OpenStreetMap contributors, Open Database Licence 1.0 (https://www.openstreetmap.org/copyright).
+Elevation: SRTM 1 arc-second, NASA/USGS, public domain, served from the AWS Terrain Tiles bucket (skadi/N13/N13E076.hgt.gz).
+Everything else in this map (cross sections, markings, signs, the dhaba, turn-arounds, trees, poles) is original game content.
+
+OSM extract: sira_overpass.json (Overpass 0.7.62.11, data timestamp 2026-12-20T14:24:35Z).
+Map is a game interpretation. Do not use it for navigation.

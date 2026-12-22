@@ -37,6 +37,7 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out := args[0] if args.size() > 0 else "."
 	var r = load("res://road.tscn").instantiate()
+	r.map_dir = "res://map/nh48_sira/"          # the 3.65 km pilot: these checks and views know its places
 	r.save_path = "user://shot_save.json"
 	r.auto_path = "user://shot_auto.json"
 	root.add_child(r)

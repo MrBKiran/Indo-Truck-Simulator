@@ -5,6 +5,7 @@ extends SceneTree
 # It opens the road scene, waits until the cells around the truck are loaded, optionally switches to 960x540
 # (key G), then runs the scene's own 35 s test (5 s warm-up + 30 s measured, automatic driving). "junction"
 # (default) drives through the slip road and the dhaba; "highway" cruises along the northbound carriageway.
+# "town" drives the main road through Sira (30 km map only); "pilot" uses the 3.65 km map of the older measurements.
 # "cab" renders from the driver's seat (the view the game opens in) instead of the chase view.
 # It prints one RESULT line and one STREAM line. It does not change the benchmark itself.
 
@@ -22,8 +23,12 @@ func _initialize() -> void:
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var low := "low" in args
-	var which := "highway" if "highway" in args else "junction"
+	var which := "highway" if "highway" in args else ("town" if "town" in args else "junction")
 	r = load("res://road.tscn").instantiate()
+	if "pilot" in args:
+		r.map_dir = "res://map/nh48_sira/"          # the 3.65 km map the older numbers were measured on
+	r.save_path = "user://bench_save.json"
+	r.auto_path = "user://bench_auto.json"
 	root.add_child(r)
 	if "cab" in args:
 		r.bench_view = 1                  # measure from the driver's seat instead of the chase view
@@ -78,6 +83,7 @@ func run() -> void:
 		psum += p
 		pmax = maxf(pmax, p)
 	var nd := maxi(r.bench_draw.size(), 1)
+	print("DRIVE metres_from_start=%.0f end_speed_kmh=%.0f crashed=%s" % [r.bench_from.distance_to(r.veh.pos), r.veh.speed * 3.6, r.veh.damage > r.bench_damage + 0.0001])
 	print("RESULT scene=", which, " mode=", "540p" if low else "720p", " traffic=", r.bench_traffic, " sky=", r.bench_scene, " frames=", n,
 		" avg_fps=%.1f" % (1000.0 * n / maxf(sum, 0.001)),
 		" median_ms=%.1f p95_report=[%s] p99_ms=%.1f max_ms=%.1f over33ms=%d over50ms=%d" % [med, r.report, p99, mx, over33, over50])

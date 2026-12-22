@@ -25,8 +25,10 @@ import alignment as al        # noqa: E402
 import authored               # noqa: E402
 import dem                    # noqa: E402
 import geo                    # noqa: E402
+import long_corridor as lc    # noqa: E402
 import osm_graph              # noqa: E402
 import profile                # noqa: E402
+import streets                # noqa: E402
 import terrain                # noqa: E402
 import verify                 # noqa: E402
 
@@ -66,9 +68,15 @@ def surface_of(e, tpl):
         return {"wl": half + tpl["outer_shoulder_m"], "wr": half + tpl["inner_shoulder_m"], "pl": half, "pr": half, "mark": "nh", "drive_off": lw * (e["lanes"] - 1) / 2.0}
     if k == "road":
         half = max(e["lanes"], 2) * lw / 2.0
-        return {"wl": half + 1.0, "wr": half + 1.0, "pl": half, "pr": half, "mark": "two_way", "drive_off": 0.0 if e["oneway"] else lw / 2.0}
+        if e["oneway"]:                                     # one half of a divided street: lane lines, median on the right, keep to the left lane
+            return {"wl": half + 1.0, "wr": half + 0.5, "pl": half, "pr": half, "mark": "one_way", "drive_off": half - lw / 2.0}
+        if e["cls"] == "unclassified" and str(e.get("tags", {}).get("lanes", "")) != "2":        # village road: one and a half lanes, no paint
+            return {"wl": 3.75, "wr": 3.75, "pl": 2.75, "pr": 2.75, "mark": "none", "drive_off": 1.3}
+        return {"wl": half + 1.0, "wr": half + 1.0, "pl": half, "pr": half, "mark": "two_way", "drive_off": lw / 2.0}
     if k == "service":
         return {"wl": 3.5, "wr": 3.5, "pl": 3.0, "pr": 3.0, "mark": "none", "drive_off": 0.0 if e["oneway"] else 1.5}
+    if k == "link" and not e["oneway"]:
+        return {"wl": 4.5, "wr": 4.5, "pl": lw, "pr": lw, "mark": "two_way", "drive_off": lw / 2.0}
     if k == "link":
         return {"wl": 3.75, "wr": 3.75, "pl": 2.75, "pr": 2.75, "mark": "edge", "drive_off": 0.0}
     return {"wl": 4.0, "wr": 4.0, "pl": 3.5, "pr": 3.5, "mark": "edge", "drive_off": 0.0}
@@ -83,7 +91,7 @@ def plan_lifts(net, ground, cfg):
     """Crossings where an NH-48 bridge must clear another drivable road: merged per crossing, with the height the deck must reach."""
     groups = []
     for c in sorted(net.crossings, key=lambda c: c["station"]):
-        if c["shared_node"] or not c["nh_bridge"] or str(c["other_class"]).endswith("_link"):
+        if c["shared_node"] or not c["nh_bridge"] or (str(c["other_class"]).endswith("_link") and not cfg.get("long")):
             continue
         if c["station"] < 30 or c["station"] > net.mid_cum[-1] - 30:
             continue
@@ -106,7 +114,7 @@ def plan_lifts(net, ground, cfg):
             p, _ = al.point_at(pts, cum, s)
             samples.append(ground(p[0], p[1]))
         g["cross_ground"] = max(samples)
-        g["required_top"] = g["cross_ground"] + rules["clearance_m"] + rules["deck_m"]
+        g["required_top"] = g["cross_ground"] + rules["clearance_m"] + rules["deck_m"] + (0.6 if cfg.get("long") else 0.0)
     return groups
 
 
@@ -136,13 +144,17 @@ def max_grade(h, pts, window_m=10.0):
 
 
 # ------------------------------------------------------------------ the compiler proper
-def compile_corridor(cfg, doc, tile, frame):
+def compile_corridor(cfg, doc, tile, frame, detail=None):
     net = osm_graph.build(doc, cfg, frame)
     notes = list(net.notes)
+    if cfg.get("long"):
+        notes += lc.contract_short(net)
+        notes += assume_underpasses(net)
     notes += authored.add_turnarounds(net, cfg)
     facility = authored.add_facility(net, cfg, frame)
     tpl, rules = cfg["template"], cfg["rules"]
 
+    net.nb_cum, net.sb_cum = al.cumulative(net.nb), al.cumulative(net.sb)
     for e in net.edges:
         e.update(surface_of(e, tpl))
         e["speed_kmh"] = rules["speed_kmh"][e["kind"]]
@@ -157,7 +169,13 @@ def compile_corridor(cfg, doc, tile, frame):
     def raw_ground(e, n):
         lat, lon = frame.to_wgs84(e, -n)
         return tile.height(lat, lon)
-    base = terrain.build_base((e_min, n_min, e_max, n_max), GRID_M, raw_ground)
+    cells = lc.cells_near(net.edges, CELL_M, cfg.get("land_ring", 2)) if cfg.get("long") else None
+    if cells:
+        e_min, e_max = min(c[0] for c in cells) * CELL_M, (max(c[0] for c in cells) + 1) * CELL_M
+        n_min, n_max = -(max(c[1] for c in cells) + 1) * CELL_M, -min(c[1] for c in cells) * CELL_M
+        base = lc.build_base((e_min, n_min, e_max, n_max), GRID_M, CELL_M, cells, frame, tile)
+    else:
+        base = terrain.build_base((e_min, n_min, e_max, n_max), GRID_M, raw_ground)
 
     def ground(e, n):
         return base.at(e, n)
@@ -187,6 +205,17 @@ def compile_corridor(cfg, doc, tile, frame):
 
     # ---- edge heights, bridges, skip sets
     crossings = [c for c in net.crossings if not c["shared_node"] and c["nh_bridge"]]
+    caps = {}                   # under every NH-48 bridge: how high the road below may be
+    if cells:
+        for e in net.edges:
+            if e["kind"] == "carriageway":
+                continue
+            for c in crossings:
+                if c["other_way"] in e["osm_ways"]:
+                    d, s, _ = al.nearest(e["pts"], c["point"])
+                    if d < 3.0:
+                        caps.setdefault(e["id"], []).append((s, prof_at(c["station"]) - rules["deck_m"] - rules["clearance_m"] + 0.3))
+        lc.ease_nodes(net, nh, caps)
     for e in net.edges:
         if e["kind"] == "carriageway":
             sts = [station_of(net, p) for p in e["pts"]]
@@ -209,31 +238,99 @@ def compile_corridor(cfg, doc, tile, frame):
             else:
                 gfn = ground
             e["h"] = profile.side_profile(e["pts"], gfn, nh[e["from"]], nh[e["to"]], skips)
+            if cells and not e.get("authored"):
+                e["h"] = lc.ease_profile(e["pts"], e["h"], caps.get(e["id"], ()))
             e["bridges"] = []
             e["skip"] = set()
 
+    if cells and cfg.get("street_reach_m"):
+        notes += streets.add_streets(net, doc, cfg, frame, ground, cfg["street_reach_m"])
     # ---- terrain with road platforms and the facility pad
     pads = [{"poly": [tuple(p) for p in facility["apron"]], "h": pad_h}]
     for b in facility["bays"]:
         pads.append({"poly": [tuple(p) for p in b["poly"]], "h": pad_h})
     pads.append({"poly": [tuple(p) for p in facility["building"]["poly"]], "h": pad_h})
     roads = [{"pts": e["pts"], "h": e["h"], "wl": e["wl"], "wr": e["wr"], "skip": e["skip"]} for e in net.edges]
-    final = terrain.apply_platforms(base, roads, pads)
+    final = terrain.apply_platforms(base, roads, pads, lc.near_mask(base, roads, pads) if cells else None)
+    notes.append("ground lowered at %d grid points in %d passes to keep it off the road surfaces" % terrain.clear_roads(final, roads))
 
     # ---- scenery
     blocks = [pad["poly"] for pad in pads]
-    trees = terrain.place_trees(cfg["scenery"]["seed"], (e_min, n_min, e_max, n_max), final, roads, pads, blocks,
-                                spacing=cfg["scenery"]["tree_spacing_m"])
     buildings = place_buildings(net, doc, cfg, frame, final, roads, facility, pad_h)
-    poles = place_poles(net, final)
+    land, blobs = None, {}
+    if cells:
+        spots = lc.places(doc, frame)
+        taken = pads + [{"poly": house_poly(b)} for b in buildings] + [{"poly": square(c["e"], c["n"], c["r"])} for c in cfg.get("keep_clear", [])]
+        gap = RoadGap(roads)
+        if detail:
+            buildings += streets.footprints(detail, frame, final, gap, taken, cells, CELL_M)
+        buildings += lc.settle(net, spots, final, roads, taken, cfg["scenery"]["seed"])
+        by_cell = lc.place_trees(cfg["scenery"]["seed"], cells, CELL_M, final, roads, pads, buildings, cfg["scenery"]["tree_spacing_m"])
+        trees = [t for c in sorted(by_cell) for t in by_cell[c]]
+        land, blobs["land.bin"] = lc.pack_land(cells, CELL_M, final, by_cell)
+    else:
+        trees = terrain.place_trees(cfg["scenery"]["seed"], (e_min, n_min, e_max, n_max), final, roads, pads, blocks,
+                                    spacing=cfg["scenery"]["tree_spacing_m"])
+    gap = RoadGap(roads)
+    narrow_verges(net)
+    named = [p for p in lc.places(doc, frame) if p["name"] and gap(p["en"], 400.0) < 399.0]
+    extra = {"places": [{"name": p["name"], "kind": p["kind"], "x": r2(p["en"][0]), "z": r2(-p["en"][1])} for p in named], "streets": [e for e in net.edges if e["kind"] == "street"], "islands": streets.islands(net),
+             "pylons": streets.pylons(detail, frame, final, gap, cells, CELL_M) if cells and detail else []}
+    poles = place_poles(net, final, gap, [house_poly(b) for b in buildings] + blocks)
     signs = make_signs(net, cfg, facility, prof_at, nh)
+    if cells:
+        taken_at = [s["pos"] for s in signs]
+        signs += [s for s in lc.road_signs(net, cfg, spots, chain_point, prof_at)
+                  if all(math.hypot(s["pos"][0] - q[0], s["pos"][2] - q[2]) > 22.0 for q in taken_at)]
+    signs = clear_signs(signs, gap, final)
     closures = make_closures(net, nh)
 
     out = assemble(net, cfg, frame, final, base, facility, pad_h, trees, buildings, poles, signs, closures, prof, lifts, lift_info, notes,
-                   (e_min, n_min, e_max, n_max))
-    ctx = {"net": net, "doc": doc, "tile": tile, "frame": frame, "cfg": cfg, "prof": prof, "lifts": lifts, "lift_info": lift_info,
-           "nh": nh, "pad_h": pad_h, "roads": roads, "ground": ground, "final": final, "base": base, "facility": facility}
+                   (e_min, n_min, e_max, n_max), extra)
+    if cells:
+        out["land"] = land
+        out["trees"] = []
+        out["terrain"]["h_cm"] = []
+    ctx = {"trees": [[t[0], t[1], -t[2], t[3], t[4]] for t in trees], "blobs": blobs, "net": net, "doc": doc, "tile": tile, "frame": frame, "cfg": cfg, "prof": prof, "lifts": lifts, "lift_info": lift_info,
+           "nh": nh, "pad_h": pad_h, "roads": roads, "ground": ground, "final": final, "base": base, "facility": facility, "gap": gap}
     return out, ctx
+
+
+def square(e, n, r):
+    r *= 0.8
+    return [(e - r, n - r), (e + r, n - r), (e + r, n + r), (e - r, n + r)]
+
+
+def house_poly(b):
+    """Footprint of a building record in (E, N)."""
+    c, s = math.cos(b["yaw_en"]), math.sin(b["yaw_en"])
+    x, y = b["centre"][0], -b["centre"][1]
+    hx, hz = b["half"]
+    return [(x + c * u - s * v, y + s * u + c * v) for u, v in ((-hx, -hz), (hx, -hz), (hx, hz), (-hx, hz))]
+
+
+def assume_underpasses(net):
+    """A road that crosses NH 48 with no shared junction and no bridge tag on either way must pass over or under it.
+    The game takes it under, like the tagged ones nearby, and the report lists it for a person to check."""
+    known = {(c["other_way"], round(c["station"] / 60.0)) for c in net.crossings if c["nh_bridge"]}
+    notes = []
+    for c in net.crossings:
+        if c["shared_node"] or c["nh_bridge"]:
+            continue
+        c["nh_bridge"] = True
+        k = round(c["station"] / 60.0)
+        if any((c["other_way"], q) in known for q in (k - 1, k, k + 1)):
+            pass
+        else:
+            if any(o.get("assumed") and o["other_way"] == c["other_way"] and abs(o["station"] - c["station"]) < 120.0 for o in net.crossings):
+                c["assumed"] = True
+                continue
+            c["assumed"] = True
+            notes.append("assumed an underpass at station %d (way %d): the data tags no bridge" % (c["station"], c["other_way"]))
+        for chain in ("nb", "sb"):
+            if not any(s["chain"] == chain and s["s0"] - 5.0 <= c["station"] <= s["s1"] + 5.0 for s in net.structures):
+                net.structures.append({"chain": chain, "s0": c["station"] - 12.0, "s1": c["station"] + 12.0, "way": c["nh_way"], "layer": 1})
+    return notes
 
 
 def to_game(pts, hs):
@@ -307,23 +404,133 @@ def far_from_roads(p, roads, idx, clearance, skip_ei, net):
     return True
 
 
-def place_poles(net, final):
-    """Electricity poles every 45 m along the village and service roads. Positions are decoration, not mapped poles."""
+class RoadGap:
+    """How far a spot is from the nearest road surface of any kind, bridges included."""
+
+    def __init__(self, roads):
+        self.roads = [dict(r, skip=()) for r in roads]
+        self.idx = terrain.index_roads(self.roads, 32.0)
+
+    def __call__(self, p, reach=6.0):
+        """Metres from p to the edge of the nearest road; negative on a road, `reach` when nothing is that near."""
+        best = reach
+        for (ei, si), d, tt, q in self.idx.near(p, reach + 8.0):
+            r = self.roads[ei]
+            a, b = r["pts"][si], r["pts"][si + 1]
+            cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+            best = min(best, d - (r["wl"] if cross > 0 else r["wr"]))
+        return best
+
+
+def narrow_verges(net):
+    """Where another road runs close beside a road, its soil edge would lie on that road's tarmac. Adds e["narrow"]:
+    [[vertex, left, right], ...], the strip's half widths at the vertices where they have to be smaller."""
+    edges = net.edges
+    idx = al.SegIndex(24.0)
+    for ei, e in enumerate(edges):
+        for si in range(len(e["pts"]) - 1):
+            idx.add((ei, si), e["pts"][si], e["pts"][si + 1])
+    for ei, e in enumerate(edges):
+        rows, tan = [], al.tangents(e["pts"])
+        for i, (p, t) in enumerate(zip(e["pts"], tan)):
+            if any(k in e["skip"] for k in (i - 1, i)):
+                continue
+            near = [tag for tag, d, tt, q in idx.near(p, max(e["wl"], e["wr"]) + 6.0) if tag[0] != ei]
+            if not near:
+                continue
+            w = []
+            for side, full, paved in ((1.0, e["wl"], e["pl"]), (-1.0, e["wr"], e["pr"])):
+                at = paved + 0.3
+                got = full
+                while at < full + 0.29:
+                    s = (p[0] - t[1] * at * side, p[1] + t[0] * at * side)
+                    for oi, si in near:
+                        o = edges[oi]
+                        a, b = o["pts"][si], o["pts"][si + 1]
+                        dx, dy = b[0] - a[0], b[1] - a[1]
+                        u = max(0.0, min(1.0, ((s[0] - a[0]) * dx + (s[1] - a[1]) * dy) / max(dx * dx + dy * dy, 1e-9)))
+                        if math.hypot(a[0] + dx * u - s[0], a[1] + dy * u - s[1]) < max(o["pl"], o["pr"]) + 0.1:
+                            got = max(paved + 0.1, at - 0.3)
+                            break
+                    if got < full:
+                        break
+                    at += 0.3
+                w.append(got)
+            if w[0] < e["wl"] or w[1] < e["wr"]:
+                rows.append([i, r2(w[0]), r2(w[1])])
+        if rows:
+            e["narrow"] = rows
+
+
+POLE_STEP_M = 45.0
+POLE_GAP_M = 1.2            # between a pole and the edge of any road
+WIRE_MAX_M = 100.0
+
+
+def place_poles(net, final, gap, blocks):
+    """Electricity poles along the village and service roads: [x, y, z, direction of the line, 1 when a wire runs back to
+    the pole before it]. A spot on another road, at a junction or against a building is moved along the road or left out.
+    Positions are decoration, not mapped poles."""
     out = []
+    boxes = [(min(q[0] for q in b) - 3.0, min(q[1] for q in b) - 3.0, max(q[0] for q in b) + 3.0, max(q[1] for q in b) + 3.0, b) for b in blocks]
+    bins = {}
+    for bx in boxes:
+        for i in range(int(bx[0] // 50.0), int(bx[2] // 50.0) + 1):
+            for j in range(int(bx[1] // 50.0), int(bx[3] // 50.0) + 1):
+                bins.setdefault((i, j), []).append(bx)
+    taken = {}
+
+    def free(q):
+        if gap(q) < POLE_GAP_M:
+            return False
+        for bx in bins.get((int(q[0] // 50.0), int(q[1] // 50.0)), ()):
+            if bx[0] < q[0] < bx[2] and bx[1] < q[1] < bx[3] and terrain.poly_distance(q, bx[4]) < 0.8:
+                return False
+        c = (int(q[0] // 20.0), int(q[1] // 20.0))
+        return not any(al.dist(q, o) < 16.0 for i in range(c[0] - 1, c[0] + 2) for j in range(c[1] - 1, c[1] + 2) for o in taken.get((i, j), ()))
+
     for e in net.edges:
         if e["kind"] not in ("road", "service") or e.get("authored"):
             continue
         cum = al.cumulative(e["pts"])
-        s = 22.0
-        flip = 1.0
+        s, last = 22.0, None
         while s < cum[-1] - 10.0:
-            p, t = al.point_at(e["pts"], cum, s)
-            ln = al.left_normal(t)
-            off = (e["wr"] + 2.0) * (-1.0)
-            q = (p[0] + ln[0] * off, p[1] + ln[1] * off)
-            out.append([r2(q[0]), r2(final.at(q[0], q[1])), r2(-q[1])])
-            s += 45.0
-            flip = -flip
+            for shift in (0.0, 7.0, -7.0, 14.0, -14.0):
+                if not 6.0 < s + shift < cum[-1] - 6.0:
+                    continue
+                p, t = al.point_at(e["pts"], cum, s + shift)
+                ln = al.left_normal(t)
+                off = -(e["wr"] + 1.6)
+                q = (p[0] + ln[0] * off, p[1] + ln[1] * off)
+                if free(q):
+                    wire = 1 if last is not None and al.dist(last, q) <= WIRE_MAX_M else 0
+                    out.append([r2(q[0]), r2(final.at(q[0], q[1])), r2(-q[1]), r2(math.atan2(t[0], -t[1])), wire])
+                    taken.setdefault((int(q[0] // 20.0), int(q[1] // 20.0)), []).append(q)
+                    last = q
+                    break
+            s += POLE_STEP_M
+    return out
+
+
+SIGN_GAP_M = 1.0
+
+
+def clear_signs(signs, gap, final):
+    """Moves every sign that would stand on a slip road or a side road out to the verge beyond it, or a little along the
+    road; a sign without a free spot is left out."""
+    out = []
+    for s in signs:
+        x, y, z = s["pos"]
+        left, back = (-s["face"][1], s["face"][0]), s["face"]
+        spots = [(a, b) for b in (0.0, 12.0, -12.0, 25.0, -25.0, 40.0) for a in (0.0, 1.0, 2.0, 3.5, 5.0, 7.0, 9.0, 11.0, 13.0)]
+        for a, b in spots:
+            q = (x + left[0] * a + back[0] * b, -(z + left[1] * a + back[1] * b))
+            if gap(q) >= SIGN_GAP_M:
+                if a or b:
+                    base = min(s["base_y"], final.at(q[0], q[1]) + 0.1)
+                    s = dict(s, pos=[r2(q[0]), r2(y), r2(-q[1])], base_y=r2(base), post_h=r2(y - base))
+                out.append(s)
+                break
     return out
 
 
@@ -334,7 +541,7 @@ def chain_point(net, chain, st, lat):
         pts, s = net.nb, st
     else:
         pts, s = net.sb, total - st
-    cum = al.cumulative(pts)
+    cum = net.nb_cum if chain == "nb" else net.sb_cum
     s = s * cum[-1] / total
     p, t = al.point_at(pts, cum, s)
     ln = al.left_normal(t)
@@ -385,24 +592,26 @@ def make_closures(net, nh):
     return out
 
 
-def assemble(net, cfg, frame, final, base, facility, pad_h, trees, buildings, poles, signs, closures, prof, lifts, lift_info, notes, bounds):
+def assemble(net, cfg, frame, final, base, facility, pad_h, trees, buildings, poles, signs, closures, prof, lifts, lift_info, notes, bounds, extra):
     e_min, n_min, e_max, n_max = bounds
     edges = []
     for e in net.edges:
+        if e["kind"] == "street":
+            continue
         edges.append({
             "id": e["id"], "from": e["from"], "to": e["to"], "kind": e["kind"], "cls": e["cls"], "lanes": e["lanes"],
             "oneway": bool(e["oneway"]), "name": e.get("name", ""), "ref": e.get("ref", ""), "speed_kmh": e["speed_kmh"],
             "wl": e["wl"], "wr": e["wr"], "pl": e["pl"], "pr": e["pr"], "mark": e["mark"], "drive_off": e["drive_off"],
             "bridges": e["bridges"], "authored": bool(e.get("authored", False)), "fictional": bool(e.get("fictional", False)),
             "osm_ways": [int(w) for w in e["osm_ways"]], "chain": e.get("chain") or "",
-            "pts": flat(to_game(e["pts"], e["h"])),
+            "pts": flat(to_game(e["pts"], e["h"])), **({"narrow": e["narrow"]} if "narrow" in e else {}),
         })
     nodes = {}
     for nid, n in sorted(net.nodes.items()):
         nodes[nid] = {"x": r2(n["en"][0]), "z": r2(-n["en"][1]), "kind": n["kind"], "osm": n["osm"]}
     nz = final.ny
     h_cm = []
-    for j in range(nz - 1, -1, -1):                 # north (small z) first
+    for j in range(nz - 1, -1, -1) if not cfg.get("long") else ():        # north (small z) first; long corridors use land.bin
         for i in range(final.nx):
             h_cm.append(int(round(final.h[j * final.nx + i] * 100.0)))
     mid_h = [profile_h for profile_h in prof]
@@ -428,7 +637,9 @@ def assemble(net, cfg, frame, final, base, facility, pad_h, trees, buildings, po
         "nodes": nodes, "edges": edges, "median": median,
         "buildings": buildings, "poles": poles,
         "trees": [[t[0], t[1], -t[2], t[3], t[4]] for t in trees], "signs": signs, "closures": closures, "facility": fac,
-        "lifts": lift_info, "notes": notes,
+        "lifts": lift_info, "notes": notes, "islands": extra["islands"], "places": extra["places"], "pylons": extra["pylons"],
+        "streets": [{"id": e["id"], "from": e["from"], "to": e["to"], "wl": e["wl"], "wr": e["wr"], "pl": e["pl"], "pr": e["pr"], "osm_ways": e["osm_ways"],
+                     "pts": flat(to_game(e["pts"], e["h"])), **({"narrow": e["narrow"]} if "narrow" in e else {})} for e in extra["streets"]],
     }
     return out
 
@@ -463,7 +674,14 @@ def main(argv=None):
         doc = json.load(f)
     tile = dem.Tile.load(dem_path, prov["dem"]["lat0"], prov["dem"]["lon0"])
     frame = geo.LocalFrame.around(cfg["origin"]["lat"], cfg["origin"]["lon"])
-    out, ctx = compile_corridor(cfg, doc, tile, frame)
+    detail = None
+    if cfg.get("long") and "detail" in prov:
+        path = os.path.join(a.raw, prov["detail"]["file"])
+        if sha256_file(path) != prov["detail"]["sha256"]:
+            raise SystemExit("raw detail data does not match provenance.json; refusing to compile")
+        with open(path, "r", encoding="utf-8") as f:
+            detail = json.load(f)
+    out, ctx = compile_corridor(cfg, doc, tile, frame, detail)
     checks = verify.run_all(out, ctx, prov, digests)
     os.makedirs(a.out, exist_ok=True)
     body = dump(out)
@@ -480,8 +698,9 @@ def main(argv=None):
         "schema": 1, "map_id": cfg["map_id"], "revision": cfg["revision"], "title": cfg["title"],
         "compiler": {"name": "compile_corridor.py", "version": VERSION, "config_sha256": sha256_bytes(cfg_bytes),
                      "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
-        "files": {"map.json": {"sha256": sha256_bytes(body), "bytes": len(body)}},
-        "sources": {"osm": {**prov["osm"], "sha256": digests["osm"]}, "dem": {**prov["dem"], "sha256": digests["dem"]}},
+        "files": {"map.json": {"sha256": sha256_bytes(body), "bytes": len(body)},
+                  **{n: {"sha256": sha256_bytes(b), "bytes": len(b)} for n, b in ctx["blobs"].items()}},
+        "sources": {"osm": {**prov["osm"], "sha256": digests["osm"]}, "dem": {**prov["dem"], "sha256": digests["dem"]}, **({"detail": prov["detail"]} if detail else {})},
         "licences": LICENCES, "attribution": "(c) OpenStreetMap contributors",
         "cell_m": CELL_M, "grid_m": GRID_M,
         "bounds": {"x0": out["terrain"]["x0"], "z0": out["terrain"]["z0"],
@@ -497,8 +716,11 @@ def main(argv=None):
     text = verify.format_report(checks, cfg, out)
     with open(os.path.join(a.out, "VERIFY.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
+    for name, blob in ctx["blobs"].items():
+        with open(os.path.join(a.out, name), "wb") as f:
+            f.write(blob)
     print(text)
-    print("compiled %s in %.1f s: map.json %d bytes, %d edges, %d nodes, %d trees" % (cfg["map_id"], time.time() - t0, len(body), len(out["edges"]), len(out["nodes"]), len(out["trees"])))
+    print("compiled %s in %.1f s: map.json %d bytes, %d edges, %d nodes, %d trees" % (cfg["map_id"], time.time() - t0, len(body), len(out["edges"]), len(out["nodes"]), len(ctx["trees"])))
     return 1 if summary["fail"] else 0
 
 

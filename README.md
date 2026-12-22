@@ -1,18 +1,22 @@
 # Indo Truck Simulator
 
-An original, unbranded Indian truck-driving simulator prototype for Godot 4.8 (GDScript, Compatibility renderer), built for low-end laptops. It was first called "India by Truck", and its design notes still use that name. It is early: one short road, one truck. The scenery uses photographed surfaces, sun shadows and the soils and plants of 14 regions of India (see **How it looks** below), but it is a small prototype and does not match a big studio game such as Euro Truck Simulator 2.
+An original, unbranded Indian truck-driving simulator prototype for Godot 4.8 (GDScript, Compatibility renderer), built for low-end laptops. It was first called "India by Truck", and its design notes still use that name. It is early: one 30 km stretch of highway, eight trucks. The scenery uses photographed surfaces, sun shadows and the soils and plants of 14 regions of India (see **How it looks** below), but it is a small prototype and does not match a big studio game such as Euro Truck Simulator 2.
 
 * **The practice yard (Phase 1).** A fictional yard with a loading bay, a toll and a delivery. It has a driving model, collision, a right-hand-drive cab, axle-load checks, rupee accounting in whole paise and recoverable saves.
 * **The NH 48 pilot (Phase 2).** A 3.65 km stretch of the real NH 48 near Sira, Karnataka, built from OpenStreetMap roads and SRTM elevation by an offline pipeline. It has two carriageways with left-hand traffic, bridges with a road passing under one, a median barrier, one junction with a slip road to a roadside service facility (a fictional dhaba), signs, markings, terrain and tree and pole scenery, all streamed in 250 m cells.
 
-* **The first delivery on the road (Phase 3).** The NH 48 pilot is now a playable run: two depots, four orders and an empty-return choice, two fictional toll plazas with FASTag lanes, a fuel station, a meal at the dhaba, light traffic, a day and night cycle, basic weather (including rain), GPS route guidance, and versioned saves. It stands for a 120 km haul on a 3.65 km road (see **The first delivery on the road**).
+* **The first delivery on the road (Phase 3).** The NH 48 pilot is now a playable run: two depots, four orders and an empty-return choice, two fictional toll plazas with FASTag lanes, a fuel station, a meal at the dhaba, light traffic, a day and night cycle, basic weather (including rain), GPS route guidance, and versioned saves. It stands for a 120 km haul on a 3.65 km road (see **How a delivery works**).
+
+* **The regional map (Phase 4).** The game now opens on 30 km of NH 48 around Sira: Sira town and several smaller places, six freight depots, eight trucks to drive, a daily job market with 27 kinds of goods, a company of your own (trucks, loan, service, garage, hired drivers), traffic in town, and seasons that change the land (see **The 30 km road and your company**). The 3.65 km pilot stays in the project as the map most of the older tests run on.
 
 Everything that is not map data (truck numbers, money, speeds, road widths, signs, markings, the dhaba, the depots, the tolls, the traffic and the weather) is a game design value, not a measurement of anything real. No manufacturer data is used.
 
 ## What has and has not been verified
 
 * **Measured by the test suites** (see below): the compiled map matches its recorded source files, every road edge connects and joins at consistent heights, carriageways keep left and stay inside the game's 3.5 % gradient limit over 30 m, a truck can be driven end to end in both directions on the autopilot without leaving the road, a missed turn has a legal route back, a bridge deck and the road beneath it stay separate, and streaming never holds more than 49 cells.
-* **Not verified by anyone:** that the map matches the road as it is today. The data is a snapshot of OpenStreetMap taken on 2026-12-20, and no person has compared it with the ground. `map/nh48_sira/VERIFY.txt` lists the 21 checks that passed and the 6 items still marked for human review. The dhaba is placed from OpenStreetMap geometry only. Chainage (kilometre stones) cannot be verified from this data. The extract contains no toll plaza.
+* **Not verified by anyone:** that the map matches the road as it is today. The data is a snapshot of OpenStreetMap taken on 2026-12-20, and no person has compared it with the ground. `map/nh48_sira/VERIFY.txt` lists the 23 checks that passed and the 6 items still marked for human review. The dhaba is placed from OpenStreetMap geometry only. Chainage (kilometre stones) cannot be verified from this data. The extract contains no toll plaza.
+* **The 30 km map** went through the same kind of checks: 25 passed and 8 items are marked for human review (`map/nh48_sira_30km/VERIFY.txt`). It is as unreviewed as the pilot: no person has compared it with the ground. Buildings, shops, people and all six depots are invented and placed by rules.
+* **Measured by the Phase 4 suite** (`tests_phase4.gd`): every depot reaches every other one legally, every order has a truck that may carry it, no payment, toll, instalment or wage is booked twice, forged saves are refused, a run saved on the short map moves over, traffic never overlaps or appears in view, and one whole delivery is driven from yard to yard by the autopilot.
 * **Measured by the Phase 3 suite** (`tests_phase3.gd`): the order, loading, toll, fuel, meal and delivery rules and their books (a repeat Enter or a repeat toll passage never pays or charges twice), the business clock and the 120 km scale, a full A to B delivery driven on the real map, the GPS guidance, the sun and weather models, the traffic rules (no vehicle overlaps another, lane changes, braking behind a slower vehicle) and the road scene's keys, save and load, lamps and rain.
 * **Not tested:** the controller on real hardware, handling feel (nobody has played it), how the weather and traffic feel to drive in, and anything on a computer other than the development laptop. The weather follows a monthly table written for the game, not a climate record, and the traffic mix is a design choice, not survey data.
 
@@ -30,7 +34,7 @@ No Python, Blender, .NET, map download or internet connection is needed to play.
 
 ## Controls
 
-The game starts on the NH 48 road, in the driver's seat at Depot A. Press **N** to go to the practice yard and **N** again to come back.
+The game starts on the NH 48 road, in the driver's seat, just before the Ajjenahalli agro market. Press **N** to go to the practice yard and **N** again to come back.
 
 The screen is clean by default: the title, FPS, speed, wallet and controls panels are hidden, and only a small "H Show the info panels" reminder, short event messages (loading, tolls, damage) and the map credit remain. Press **H** whenever you want the panels; the yard's job instructions and your wallet are in them. **F3** still shows the frame-time panel on its own, and the **B** test turns the panels on while it runs because its countdown is in them. In the driver's seat the speedometer and gauges are on the dashboard anyway.
 
@@ -60,23 +64,63 @@ The screen is clean by default: the title, FPS, speed, wallet and controls panel
 | --- | --- | --- |
 | Enter | A | In a marked bay, parked and still: load, unload and get paid, fill the tank, or eat at the dhaba |
 | J | | Next order on the board (only while nothing is loaded) |
-| M | | Employed driver or owner-driver (only before loading) |
+| U | Right stick click | The office, while parked in a depot bay: orders, your trucks, truck market, company, accounts. Arrows and Enter work it, U closes it |
+| M | | The map: every road, town, depot, fuel station and toll, with your route. See **The map screen** |
+| E | | Employed driver or owner-driver (parked in a depot, before loading; owner needs a truck of your own) |
 | V | | Rest for an hour of game time (a quiet moment, not a sleep model yet) |
 | Y | | Traffic density: off, low, medium, high |
 | K / L / F9 | D-pad up / down | Save, load, load the autosave |
 | X | X | Autopilot: follows the route and slows behind traffic; any pedal or steering input takes over |
 | F4 | | Start or end a rain shower (the road gets wet and grip drops) |
 | 1, 2, 3 | | Practice starts: northbound start, southbound start, northbound before the dhaba exit |
-| Tab | Back | Back to the start at Depot A. All four of these jumps refill the tank and clear damage for free, and leave the order and the books alone |
+| Tab | Back | Back to the start, before the first depot. All four of these jumps refill the tank and clear damage for free, and leave the order and the books alone |
 | T | | Practice cargo (empty or 8,000 kg). It does nothing once an order is on board |
 | O | | Show the road in the look of the next region of India (scenery only) |
 | F1 | | Map credits |
 
 The controller layout is in `core/controls.gd`. It has not been tested on real controller hardware.
 
+## The 30 km road and your company
+
+**The road.** Both carriageways of NH 48 from south of Sira to beyond Tavarakere, with the interchanges, underpasses, service roads and the main road through Sira town, from the same OpenStreetMap snapshot and elevation data as the pilot. Real distances are kept on the map; the game clock runs six times faster, so a 10 km drive counts as a 60 km haul for time, diesel and pay.
+
+**The depots** (all fictional): an agro market at Ajjenahalli, a rice and oil mill at Yaliyuru, a warehouse hub and a factory at Sira, a cement works at Manangi and a cold store at Tavarakere. Each has a yellow bay on the concrete beside the road. The depots stand on side roads, so turn round on the yard's concrete when you leave; the GPS says when.
+
+**The jobs.** Every depot has a board of up to five loads and one empty run, new each game day. Pay follows from the distance, the weight, the goods, the season (onions pay more in winter, pumps before the monsoon) and urgency. Chilled goods, diesel, crushed stone, containers and so on each need the right kind of body, and the game says why when a truck does not fit.
+
+1. **Employed driver.** Choose an order (**J**, or **U** for the full list) and press **Enter** in the bay. The company puts you in a truck that fits, pays every cost, and you earn the driver's fee. Any depot you deliver to becomes your next starting point.
+2. **Your own truck.** Save for a deposit (the light truck needs INR 6,800, about seven jobs), press **U**, open **Truck market**. The rest is a simulated loan with a daily instalment; the terms are invented for the game. Press **E** in a depot to drive for yourself: the freight is yours, and so are diesel, tolls and instalments.
+3. **Upkeep.** Tyres, brakes and the engine wear with distance and load. Worn parts grip less, stop later and burn more. **Your trucks** in the office shows the wear and the price of a service. A service only brings a truck back to its normal state; nothing you buy makes it better than its specification.
+4. **The company.** Garage space lets you own up to four, then seven trucks. A second truck can have a hired driver, who earns on most days and costs a wage every day.
+5. **Seasons.** The calendar starts on 12 February. Grass, crops, haze and morning mist follow the month and the region. **Company > Close the business until next month** skips ahead without bills, for driving in another season.
+
+| Truck (fictional) | Body | Axles | Load it may carry |
+| --- | --- | --- | --- |
+| Chikka 7 | open | 2 | 4.1 t |
+| Maala 16 | open | 2 | 9.9 t |
+| Maala 16 | closed box | 2 | 9.3 t |
+| Maala 16 | refrigerated | 2 | 8.9 t |
+| Dodda 28 | open, long-haul | 3 | 18.2 t |
+| Dodda 28 | tipper | 3 | 16.8 t |
+| Dodda 28 | tanker | 3 | 17.5 t |
+| Dodda 28 | container | 3 | 18.0 t |
+
+A run saved on the short map is moved to the 30 km map when you load it: money, receipts, clock and odometer come along, and a load that was on board goes back to its sender.
+
+### The map screen
+
+Press **M** on the road. The game stands still while the map is open.
+
+* **Move:** W A S D, the arrows, or drag with the right mouse button. **Zoom:** + and -, or the mouse wheel. **F** goes back to your truck.
+* **Choose a place:** Tab steps through the list, or click a name, a marker or any spot on a road. The map shows the way there in blue with its length by road and a rough driving time.
+* **Enter** hands that place to the GPS (orange route). **Backspace** makes the GPS follow your order again. It also does so by itself when you arrive.
+* **M** or **Esc** closes the map.
+
+D is a depot, F diesel, R the dhaba, and a yellow square a toll. Your order's depot is gold. Town and village names come from OpenStreetMap; the depots, fuel stations and tolls are invented. Residential streets are drawn, but the GPS does not route a truck through them.
+
 ## The NH 48 pilot
 
-Press **3** and drive north. A slip road takes you off the northbound carriageway to the dhaba (the route from the start of the carriageway is about 2 km). The facility has an entry road, an aisle with angled bays and an exit road. In a bay you can stop for a meal. Pressing **2** puts you on the other carriageway. Both carriageways are one-way, so there is no way across the median except by the two turn-around roads at the ends. The HUD shows the compass heading, the road's gradient under the truck and its height in metres.
+The first 3.65 km map (Phase 2). The dhaba, its slip road and the signs described here are on the 30 km map too. Press **3** and drive north. A slip road takes you off the northbound carriageway to the dhaba (the route from the start of the carriageway is about 2 km). The facility has an entry road, an aisle with angled bays and an exit road. In a bay you can stop for a meal. Pressing **2** puts you on the other carriageway. Both carriageways are one-way, so there is no way across the median except by the two turn-around roads at the ends. The HUD shows the compass heading, the road's gradient under the truck and its height in metres.
 
 What you will see: the carriageway names are real (NH 48 toward Chitradurga or toward Tumakuru), the signs and markings are English only and follow a simple original design, and the road beside a bridge is walled by a parapet you cannot drive through. Roads that end inside the pilot area are closed by a barrier and a ROAD CLOSED board. Real brand names from the map data (fuel stations, restaurants) are deliberately not shown.
 
@@ -87,6 +131,8 @@ OpenStreetMap (Overpass API) ─┐
 SRTM elevation tile ──────────┼─►  tools/map/compile_corridor.py  ─►  map/nh48_sira/{map.json, manifest.json,
 corridor config (JSON) ───────┘    (offline, standard library)          verification.json, VERIFY.txt, credits.txt}
 ```
+
+The 30 km map uses a second OpenStreetMap download for detail: residential streets, traffic islands, building outlines and high-voltage towers. The centre lines, junction shapes and one-way streets follow this data. Lane markings at junctions, stop lines, zebra crossings, kerbs and retaining walls are not in it: the game adds them by rule, so they are not a record of what is painted or built there. The ground is cut clear of every road, and a road that stands well above the land beside it gets a retaining wall with a barrier.
 
 The compiler refuses to run if either raw file differs from the digests recorded in `provenance.json`, and it produces byte-identical output on every run. The game refuses to load `map.json` if its SHA-256 differs from the one in `manifest.json`. The compiled map is split into 250 m cells at runtime. A worker thread builds the road mesh, terrain and collision for the cells around the truck and frees the ones left behind. The whole map is never in memory at once.
 
@@ -104,13 +150,15 @@ python -I tools/map/compile_corridor.py --config tools/map/corridors/nh48_sira.j
 * Surface, plant, leaf and sky photos: [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), all CC0 (public domain). `tools/assets/sources.json` lists every file, its page and its checksum. The game ships smaller versions in `textures/`.
 * The game's own code, truck, vehicles, buildings, yard, signs and the "RAAHI DHABA" are original and fictional.
 
-## The first delivery on the road
+## How a delivery works
+
+These rules came with Phase 3 and hold on both maps. The depot names, orders and fees in this section are the short map's; on the 30 km map they come from the daily board.
 
 You start in the driver's seat at 08:00 on a February morning, on Depot A's access road, with the yellow bay 104 m ahead. The GPS unit on the dashboard says where to go (in the outside views it is a card at the bottom left). All sites, prices and rules are fictional game content laid on the real map (`data/road_job.json`, `data/economy.json`).
 
 1. **Load.** Drive into the yellow bay, stop, press **Space** (parking brake) and wait a moment, then press **Enter**. The prompt in the middle of the screen tells you what Enter will do. The first order is crated spares, 8,000 kg, due in 5 hours of game time. If the load would overload an axle, Enter refuses. **J** changes to another order while nothing is loaded: cement (9,000 kg), onions (6,000 kg, due in 3.5 hours) or, from Depot B, steel bars back to Depot A, or an empty return.
 2. **Drive to Depot B.** The pilot road is 3.65 km, but the haul stands for 120 km: the game clock runs faster than real time while you drive, and the tank empties at the matching rate. The deadline is in game time. A late delivery pays 10 % less.
-3. **Tolls.** Two fictional plazas stand across the northbound carriageway (T1, INR 180, and T2, INR 220) and the same two across the southbound one. Drive through any lane; the FASTag fee is charged once per passage, to the employer if you are an employed driver and to you in owner mode (**M**, before loading).
+3. **Tolls.** Two fictional plazas stand across the northbound carriageway (T1, INR 180, and T2, INR 220) and the same two across the southbound one. Drive through any lane; the FASTag fee is charged once per passage, to the employer if you are an employed driver and to you in owner mode (**E**, before loading).
 4. **Fuel and food.** The fuel station's cyan bay sells diesel at INR 90 a litre, and the dhaba's angled bays serve a meal for INR 120 and 20 game minutes. Park, wait, press **Enter**. **V** rests for an hour of game time.
 5. **Unload.** Park in Depot B's bay and press **Enter**. The delivery is paid once, in whole paise, to your driver account (employed) or the company (owner). Pressing Enter again changes nothing.
 
@@ -147,7 +195,10 @@ Rebuilt after feedback that the flat, untextured style looked nothing like a rea
 * **Buildings** (`core/site_models.gd`, `core/prop_models.gd`, `art.gd`): depots, fuel station, toll plazas with a steel canopy, and the yard's sheds, containers and booths.
 * **Quality** (`core/look.gd`): **F2** steps through low (no shadows, no mirrors, no grass), medium and high.
 
-Seasons that change the scenery, working indicators, and sound are still missing.
+* **Towns** (`core/town_models.gd`): houses and shops of one to three floors with Kannada and English signboards, awnings, water tanks, people, cows and parked vehicles.
+* **Seasons** (`core/season.gd`): winter, summer, southwest monsoon, post-monsoon and, on the Tamil coast, the northeast monsoon. Snow lies in the Himalayan and Ladakh looks in winter.
+
+Working indicators and sound are still missing.
 
 ### Money, jobs and saves
 
@@ -173,6 +224,22 @@ godot --path . --script res://tools/road_bench.gd -- highway cab   # from the dr
 ```
 
 ### What was measured
+
+**The 30 km map (Phase 4), 2026-12-22.** Medium quality, medium traffic, on the development laptop described below, 30 s of scripted driving per run. Other programs (two development servers and a browser) were using part of the processor, so an idle laptop may do better. The target is 30 fps, which is 33 ms per frame.
+
+| Scene | Resolution | Avg fps | Median ms | p99 ms | Worst frame ms | Frames over 33 ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Highway, driver's seat | 1280 × 720 | 45.2, 44.3 | 18.9, 20.7 | 64.0, 44.7 | 148.1, 64.4 | 151, 142 |
+| Sira town, driver's seat | 1280 × 720 | 34.4, 40.4 | 28.2, 23.2 | 58.0, 53.4 | 87.0, 80.4 | 342, 167 |
+| Highway, driver's seat, rain (*) | 1280 × 720 | 40.3 | 23.4 | 48.0 | 70.9 | 167 |
+| Highway, chase view (*) | 1280 × 720 | 43.5 | 22.1 | 44.1 | 76.0 | 77 |
+| Sira town, chase view (*) | 1280 × 720 | 37.6 | 27.2 | 44.3 | 90.8 | 192 |
+| Sira town, driver's seat (*) | 960 × 540 | 39.2 | 24.2 | 53.6 | 74.2 | 170 |
+| Practice yard (*) | 1280 × 720 | 69.5 | 14.1 | 20.4 | 24.7 | 0 |
+
+(*) Measured before the last speed fix, which builds the distant map squares one at a time. Before it, the driver's seat made 24 to 34 fps in town and 30 to 32 on the highway. The averages meet the target, but single frames still take longer than 33 ms, most of all in town, so short stutters are to be expected there. Not measured on this map: night, low and high quality, high traffic, and any other computer.
+
+**The 3.65 km pilot (Phase 3).** These older numbers are kept for comparison. Traffic then left invisible collision boxes on the road, so a scripted truck may have been stopped by one during a run.
 
 Measured on 2026-12-22 with the new look at medium quality, on the development laptop: Intel Core i7-6500U, Intel HD Graphics 520, 12 GB RAM, Windows 10, Godot 4.8 Compatibility renderer (ANGLE, Direct3D 11), vsync off. Each run is 30 s of scripted driving after 5 s of warm-up, one after another. The target is 30 fps, which is 33 ms per frame.
 
@@ -202,6 +269,8 @@ Use `-Godot <path>` if the console executable is not on your PATH. It runs:
 
 * `tests.gd`, the starter's 17 checks.
 * `tests_phase1.gd`, 131 checks: axle overload, cargo-dependent acceleration, braking distance, steering, collision, ledger idempotence, duplicate delivery payment, duplicate toll deduction, owner and employee accounts, save and load integrity, real-distance against compressed-distance timing, input actions and the yard scene.
+* `tests_roads.gd`, 27 checks on the 30 km roads and the map screen: no pole, sign or tower stands on a road, no road is covered by soil, junctions are paved without gaps, no wall stands in a lane, residential streets stay out of the routes, every traffic vehicle is whole, and the map screen finds a legal route to every place and hands it to the GPS.
+* `tests_phase4.gd`, 99 checks on the 30 km map: depots and routes, the eight trucks, the job market, employed and owner deliveries, loans, wages and hired drivers over a month, wear, saves (nine kinds of forged ones), the move from the short map, traffic round the player, the seasons, a whole delivery driven from yard to yard, and the office screen's keys.
 * `tests_phase3.gd`, 166 checks on the road delivery: bay rules, order and site data, loading, tolls, employee and owner deliveries, fuel and the meal, the business clock and the 120 km scale, save and restore (including tampered saves), GPS guidance, the sun, the weather and its effect on braking, traffic (overlaps, following, lane changes), a whole delivery driven from Depot A to Depot B on the map, and the real road scene stepped by hand through its keys.
 * `tests_phase2.gd`, 106 checks on the compiled map: data contract and licences, tampering refusal, ground and left-hand traffic, bridge decks and the road beneath, gradients, routing (including hairpin-aware missed-turn routes), mesh winding and seams, the collision grid against brute force, driving both carriageways end to end, the junction and the dhaba, impacts with the median, a closure and a parapet, streaming and the road scene's keys.
 * `tests_look.gd`, 61 checks on the look: the mesh builder, the truck, the cab and its steering wheel, all 19 plants, the 14 regions, every traffic vehicle (length against its collision box, no inside-out triangles), the depot, fuel station and toll canopy, the yard's toll plaza (nothing under 3.6 m that the truck could not collide with), the horizon, the views in both scenes, and the H key.
@@ -232,8 +301,13 @@ The tests run without a window, so they check rules and scene state, not how the
 | `core/traffic.gd`, `core/traffic_models.gd`, `core/traffic_view.gd` | Phase 3: traffic rules, vehicle models, and the pool that draws the nearby ones. |
 | `core/day_night.gd`, `core/weather.gd`, `core/sky_rig.gd` | Phase 3: the sun and sky by time and date, the seeded weather, and what applies them to the scene (fog, rain, headlights). |
 | `core/gps.gd`, `core/gps_card.gd` | Phase 3: route guidance and its on-screen card. |
+| `core/map_panel.gd` | The map screen (**M**) and its own destinations for the GPS. |
+| `core/junctions.gd` | Paves junctions from the outlines of the roads that meet, with edge lines, lane lines, stop lines and crossings. |
+| `core/market.gd`, `core/company.gd`, `core/office.gd`, `core/office_panel.gd` | Phase 4: the daily order boards, the player's company and its books, the office screen. |
+| `core/town_models.gd`, `core/depot_models.gd`, `core/truck_bodies.gd`, `core/season.gd` | Phase 4: town buildings and people, the six depots, truck bodies, the look of each month. |
 | `core/save_store.gd`, `core/controls.gd`, `core/data.gd` | Save files, input actions, JSON loading. |
 | `data/*.json` | Truck, job, toll and yard numbers (fictional design targets). |
+| `map/nh48_sira_30km/`, `data/road_job_30km.json` | The compiled 30 km map; its depots, cargo, prices and company terms. |
 | `map/nh48_sira/` | The compiled pilot map, its manifest, verification report and credits. |
 | `tools/map/` | The offline pipeline and its tests. |
 | `tools/` | Benchmark and screenshot helpers. |
@@ -242,11 +316,14 @@ When you export the game, include `*.json` and `*.txt` or the `data` and `map` f
 
 ## Known limitations
 
-* The road is 3.65 km long and nearly flat (the steepest 30 m is about 3.4 %). The haul stands for 120 km, so the clock and the fuel gauge move much faster than the road goes by. Only the scenery changes between the region looks: there is one real road, and the season changes the weather and the sun but not the plants.
-* Traffic keeps to the two carriageways. It does not use the slip road, the depot roads or the dhaba, and there are no pedestrians, animals, traffic police or fines.
+* There is one real road, 30 km of it, in one district. The region looks (**O**) only change the scenery on that road. Weather always follows the table for this part of Karnataka, whichever look is shown.
+* The map covers a band along the highway. Side roads end at barriers, and the ground stops where the data stops.
+* Traffic runs on the two carriageways and on the main road through Sira. It does not turn off, use the depot roads or stop at junctions. People and animals in the towns stand still and cannot be hit. There are no traffic police or fines.
+* Hired drivers are figures in the books: you do not meet their trucks on the road.
+* Prices, wages, loan terms, wear and pay are invented and have been balanced only by calculation, not by playing.
 * There is no fatigue model: resting only moves the clock. There is no sound.
 * The look has been judged only from screenshots and by tests of the geometry. Nobody has played it and said it feels right. The verge plants are sparse, vehicles have no drivers behind the glass, and signs are plain.
-* The practice jumps (**1**, **2**, **3**, **Tab**) refill the tank and clear damage without charging for it. Damage has no repair cost yet.
+* The practice jumps (**1**, **2**, **3**, **Tab**) refill the tank and clear damage without charging for it. Damage is repaired and paid for only on trucks you own.
 * The autopilot's route after a missed turn contains a sharp (up to 85°) local turn that is fine for a truck here but has not been judged by a driver.
 * Where a side road runs alongside the carriageway at a slightly different height, the truck's height can step by about 0.12 m for a few frames (seen at one southbound side road). The grade it reports can be a few percent off for a few metres at joints.
 * The map is an unreviewed snapshot (see above). Signs are English only. Headlights work on the road (they switch themselves on at dusk and in heavy rain; there is no manual switch). Indicators are shapes only and do nothing.
@@ -255,4 +332,4 @@ When you export the game, include `*.json` and `*.txt` or the `data` and `map` f
 
 ## What comes next
 
-First, somebody should play the first delivery and say what feels wrong: no automated test can judge handling, traffic or the look. Then Phase 4: a longer Karnataka corridor, towns and industrial areas, regional seasons, more trucks and cargo, and truck ownership.
+First, somebody should play a few jobs and say what feels wrong: no automated test can judge handling, traffic, the look or whether the pay feels fair. Then sound, and more of the corridor (Tumakuru to Chitradurga), which needs more map data to be downloaded. After that Phase 5: neighbouring states.

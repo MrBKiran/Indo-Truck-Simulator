@@ -1,4 +1,4 @@
-# Runs every automated check: the starter's 17 Godot checks, the Phase 1, Phase 2, look-pass and Phase 3 Godot suites, the
+# Runs every automated check: the starter's 17 Godot checks, the Phase 1 to 4, look-pass and road-quality Godot suites, the
 # Python reference examples and the map pipeline tests.
 # Usage (PowerShell, from this folder):   .\run_tests.ps1
 #         .\run_tests.ps1 -Godot "C:\path\to\Godot_v4.8-stable_win64_console.exe"
@@ -37,7 +37,7 @@ $q = '"' + $root + '"'
 # tests_phase3.gd times the traffic code with a stopwatch, so it runs by itself: other suites would slow it down.
 $queue.Enqueue(@{ name = "tests_phase3.gd"; exe = $Godot; args = "--headless --path $q --script res://tests_phase3.gd"; alone = $true })
 $queue.Enqueue(@{ name = "tools\map test_pipeline (recompiles the NH 48 map twice)"; exe = "python"; args = "-I -m unittest discover -s tools/map -t tools/map -p test_pipeline.py" })
-foreach ($s in @("tests_phase2.gd", "tests_phase1.gd", "tests_look.gd", "tests.gd")) {
+foreach ($s in @("tests_phase4.gd", "tests_phase2.gd", "tests_roads.gd", "tests_phase1.gd", "tests_look.gd", "tests.gd")) {
     $queue.Enqueue(@{ name = $s; exe = $Godot; args = "--headless --path $q --script res://$s" })
 }
 $queue.Enqueue(@{ name = "tools\map test_geo"; exe = "python"; args = "-I -m unittest discover -s tools/map -t tools/map -p test_geo.py" })

@@ -19,9 +19,11 @@ const CLOUD_BUILD_MIN := 75.0
 const CLOUD_CLEAR_MIN := 45.0
 const VIS_CLEAR_M := 520.0
 const VIS_RAIN_M := 230.0
+const VIS_MIST_M := 95.0
 
 var seed_value := 1
 var start_doy := 43
+var mist_k := 0.0                      # how thick winter morning mist gets here (core/season.gd), 0 to 1
 var forced: Array = []                 # [{"start", "end", "k"}] showers asked for by the player (F4), absolute minutes
 var _wet := PackedByteArray()          # cache: 1 when day i is wet
 
@@ -114,6 +116,14 @@ static func _wetness_of(w: Dictionary, t: float) -> float:
 		return clampf((t - float(w["start"])) / 6.0, 0.0, 1.0)
 	return clampf(1.0 - (t - float(w["end"])) / DRY_OUT_MIN, 0.0, 1.0)
 
+# Mist on winter mornings (December and January), thickest at sunrise and gone by about half past nine.
+func mist(minutes: float) -> float:
+	var day := int(floorf(minutes / 1440.0))
+	if mist_k <= 0.0 or not month_of(doy_of_day(day)) in [0, 11]:
+		return 0.0
+	var h := fposmod(minutes, 1440.0) / 60.0
+	return mist_k * (0.35 + 0.65 * _u01(seed_value, day, 5)) * smoothstep(3.0, 6.0, h) * (1.0 - smoothstep(7.2, 9.6, h))
+
 # The weather at a business time (minutes since midnight of day 1).
 func at(minutes: float) -> Dictionary:
 	var day := int(floorf(minutes / 1440.0))
@@ -141,8 +151,11 @@ func at(minutes: float) -> Dictionary:
 		state = "Wet road"
 	elif cloud > 0.35:
 		state = "Cloudy"
-	return {"rain": rain, "cloud": cloud, "wetness": wet, "temp_c": temp, "state": state,
-		"visibility_m": lerpf(VIS_CLEAR_M, VIS_RAIN_M, clampf(rain * 1.2, 0.0, 1.0)), "month": m}
+	var fog := mist(minutes)
+	if fog > 0.25 and rain <= 0.05:
+		state = "Morning mist"
+	return {"rain": rain, "cloud": maxf(cloud, 0.5 * fog), "mist": fog, "wetness": wet, "temp_c": temp, "state": state,
+		"visibility_m": minf(lerpf(VIS_CLEAR_M, VIS_RAIN_M, clampf(rain * 1.2, 0.0, 1.0)), lerpf(VIS_CLEAR_M, VIS_MIST_M, sqrt(fog))), "month": m}
 
 # Friction coefficient for a wetness between dry and wet.
 static func grip(mu_dry: float, mu_wet: float, wetness: float) -> float:

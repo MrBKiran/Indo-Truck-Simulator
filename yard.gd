@@ -72,6 +72,7 @@ var autosave_wait := 0.0
 func _ready() -> void:
 	Controls.install()
 	ring.resize(RING)
+	Look.month = 0
 	Look.set_region(Look.region_for_map("nh48_sira"))
 	truck = art.build(self)
 	Look.apply_quality(Look.quality, art.light[0], get_viewport())

@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "map_id": "nh48_sira_30km",
+  "revision": 2,
+  "title": "NH 48 past Sira, Karnataka (about 30 km)",
+  "main_ref": "NH48",
+  "window": {
+    "lat_min": 13.62,
+    "lat_max": 13.822,
+    "lon_min": 76.774,
+    "lon_max": 76.96
+  },
+  "origin": {
+    "lat": 13.703,
+    "lon": 76.9145
+  },
+  "side_road_buffer_m": 450,
+  "template": {
+    "note": "Cross-section numbers are a game template for a divided 3-lane carriageway, not survey measurements.",
+    "lanes": 3,
+    "lane_width_m": 3.5,
+    "inner_shoulder_m": 0.75,
+    "outer_shoulder_m": 2.5,
+    "spacing_min_m": 15.0,
+    "spacing_max_m": 20.0
+  },
+  "rules": {
+    "note": "Game design values. None of these is a legal or surveyed figure.",
+    "clearance_m": 5.5,
+    "deck_m": 1.3,
+    "max_grade_main": 0.035,
+    "bridge_extend_m": 12.0,
+    "speed_kmh": {
+      "carriageway": 80,
+      "road": 40,
+      "service": 25,
+      "link": 40,
+      "access": 15,
+      "turnaround": 25
+    }
+  },
+  "turnaround": {
+    "min_radius_m": 14.0
+  },
+  "facility": {
+    "name": "RAAHI DHABA",
+    "note": "Fictional roadside dhaba. Position chosen from OSM road geometry only; land use and ownership are unverified.",
+    "anchor": {
+      "lat": 13.699944,
+      "lon": 76.914652
+    },
+    "exit_osm_node": 12488823069,
+    "length_m": 130.0,
+    "connector_m": 36.0,
+    "min_connector_radius_m": 14.0,
+    "aisle_v_m": 20.0,
+    "aisle_width_m": 10.0,
+    "bay_angle_deg": 50.0,
+    "angled_bays": 4,
+    "bay_width_m": 3.6,
+    "bay_length_m": 13.0,
+    "bay_pitch_m": 4.8,
+    "first_bay_u_m": 44.0,
+    "through_bay_u_m": 50.0,
+    "through_bay_length_m": 16.0,
+    "through_bay_width_m": 4.0,
+    "building": {
+      "u_m": 40.0,
+      "v_m": 46.0,
+      "length_m": 34.0,
+      "depth_m": 12.0,
+      "height_m": 4.6
+    },
+    "apron": {
+      "u0_m": 30.0,
+      "u1_m": 100.0,
+      "v0_m": 9.0,
+      "v1_m": 40.0
+    }
+  },
+  "scenery": {
+    "seed": 48,
+    "tree_spacing_m": 26.0
+  },
+  "long": true,
+  "towns": [
+    {
+      "name": "Sira",
+      "lat": 13.7409,
+      "lon": 76.9057,
+      "radius_m": 1900
+    }
+  ],
+  "landmarks": [
+    "Ajjenahalli",
+    "Yaliyuru",
+    "Sira",
+    "Manangi",
+    "Tavarakere"
+  ],
+  "street_reach_m": 110.0,
+  "keep_clear": [
+    {
+      "for": "A",
+      "e": 2770.9,
+      "n": -7986.9,
+      "r": 46.0
+    },
+    {
+      "for": "B",
+      "e": 32.9,
+      "n": -1399.7,
+      "r": 46.0
+    },
+    {
+      "for": "C",
+      "e": 661.1,
+      "n": 3825.1,
+      "r": 46.0
+    },
+    {
+      "for": "D",
+      "e": -3209.5,
+      "n": 4583.1,
+      "r": 46.0
+    },
+    {
+      "for": "E",
+      "e": -8383.6,
+      "n": 8176.7,
+      "r": 46.0
+    },
+    {
+      "for": "F",
+      "e": -11870.4,
+      "n": 10374.5,
+      "r": 46.0
+    },
+    {
+      "for": "FUEL1",
+      "e": 75.6,
+      "n": -850.2,
+      "r": 32.0
+    },
+    {
+      "for": "FUEL2",
+      "e": -4172.8,
+      "n": 6123.0,
+      "r": 32.0
+    }
+  ]
+}

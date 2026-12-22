@@ -9,14 +9,14 @@
  "cell_m": 250.0,
  "compiler": {
   "config_sha256": "b50a3e0d85d58d213a534ffde335d2f70f9c972d814435c9fff9bcdb28ff4081",
-  "generated_utc": "2026-12-20T15:14:02Z",
+  "generated_utc": "2026-12-22T12:29:58Z",
   "name": "compile_corridor.py",
   "version": "0.1.0"
  },
  "files": {
   "map.json": {
-   "bytes": 608234,
-   "sha256": "bf3a41b83ebad6ec9e2245493196cb18891d4abe2420926831b7481d8616d54c"
+   "bytes": 611951,
+   "sha256": "90f57041105a83c8a186bde291ef0d7771d8d66e2040728c7fac1bed4f3c7d86"
   }
  },
  "grid_m": 10.0,
@@ -66,7 +66,7 @@
  "title": "NH 48 near Sira, Karnataka (pilot section)",
  "verification": {
   "fail": 0,
-  "pass": 21,
+  "pass": 23,
   "review": 6
  }
 }

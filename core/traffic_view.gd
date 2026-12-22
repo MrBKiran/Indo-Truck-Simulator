@@ -7,7 +7,7 @@ extends Node3D
 const Models = preload("res://core/traffic_models.gd")
 
 const VIEW_M := 300.0
-const MAX_DRAWN := 36
+const MAX_DRAWN := 48
 
 var traffic = null
 var lamps_on := false
@@ -37,6 +37,8 @@ func update(centre: Vector2) -> void:
 	if traffic == null:
 		return
 	var list: Array = traffic.near(centre, VIEW_M)
+	if list.size() > MAX_DRAWN:                           # when there are more than the pool holds, the nearest ones are drawn
+		list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["at"] as Vector2).distance_squared_to(centre) < (b["at"] as Vector2).distance_squared_to(centre))
 	var n := mini(list.size(), MAX_DRAWN)
 	for i in n:
 		var v: Dictionary = list[i]
@@ -52,7 +54,7 @@ func update(centre: Vector2) -> void:
 		(s["lamps"] as MeshInstance3D).visible = lamps_on
 		var p: Vector3 = ps["p"]
 		root.position = p
-		root.rotation = Vector3(0.0, float(ps["yaw"]), 0.0)
+		root.rotation = Vector3(float(ps["pitch"]), float(ps["yaw"]), 0.0)
 		root.visible = true
 	for i in range(n, pool.size()):
 		(pool[i]["root"] as Node3D).visible = false

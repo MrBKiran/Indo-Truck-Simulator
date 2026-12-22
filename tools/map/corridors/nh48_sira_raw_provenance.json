@@ -1,5 +1,5 @@
 {
-  "note": "Record of the two public datasets downloaded (with the user's permission) for the Sira pilot. The compiler refuses to run if either file's SHA-256 differs from this record.",
+  "note": "Record of the public datasets downloaded (with the user's permission) for the Sira pilot. The compiler refuses to run if either file's SHA-256 differs from this record.",
   "user_agent": "IndiaByTruckMapPipeline/0.1 (offline game map prototype)",
   "osm": {
     "file": "sira_overpass.json",
@@ -7,7 +7,12 @@
     "overpass_version": "0.7.62.11",
     "data_timestamp": "2026-12-20T14:24:35Z",
     "fetched_utc": "2026-12-20T14:26:12Z",
-    "query_bbox_s_w_n_e": [13.62, 76.78, 13.86, 77.02],
+    "query_bbox_s_w_n_e": [
+      13.62,
+      76.78,
+      13.86,
+      77.02
+    ],
     "query_contents": "highway ways, place nodes, amenity fuel/restaurant/parking/toilets, highway services/rest_area/toll_gantry, barrier toll_booth, route=road relations (out geom / body)",
     "bytes": 2670833,
     "sha256": "ccf83ea2f17546b2272dd51b76530935adaf06b3fc9651c4b8211049627243b7",
@@ -24,5 +29,22 @@
     "bytes": 8647695,
     "sha256": "b653646209a1d28c9e7c7492500607c21aafa54c797ce3ce0f1de8edc10a53d2",
     "licence": "SRTM 1 arc-second, NASA/USGS public domain, via AWS Terrain Tiles"
+  },
+  "detail": {
+    "file": "sira_detail_overpass.json",
+    "url": "https://overpass-api.de/api/interpreter",
+    "overpass_version": "0.7.62.11",
+    "data_timestamp": "2026-12-22T11:52:19Z",
+    "fetched_utc": "2026-12-22T11:53:54Z",
+    "query_bbox_s_w_n_e": [
+      13.62,
+      76.78,
+      13.86,
+      77.02
+    ],
+    "query_contents": "building, landuse, water, waterway, railway, power line, barrier and amenity ways; highway, traffic_calming, crossing, power tower, railway, amenity, shop and barrier nodes (out body geom)",
+    "bytes": 965381,
+    "sha256": "a9adb5a224827824018b844722466f494b8c1b8c90971c4c632a097fc67afe79",
+    "licence": "ODbL 1.0, (c) OpenStreetMap contributors"
   }
 }

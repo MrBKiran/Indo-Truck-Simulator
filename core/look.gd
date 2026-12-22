@@ -55,11 +55,22 @@ static func road(sig: String) -> ShaderMaterial:
 		return _mats[key]
 	var m := shader_material(key, "road", {"noise_tex": "noise", "asphalt_tex": "asphalt", "asphalt_far": "asphalt_far", "asphalt_n": "asphalt_n"})
 	var p := sig.split("|")
-	m.set_shader_parameter("mark", int({"nh": 1, "two_way": 2, "edge": 3}.get(p[0], 0)))
+	m.set_shader_parameter("mark", int({"nh": 1, "two_way": 2, "one_way": 2, "edge": 3}.get(p[0], 0)))
 	m.set_shader_parameter("w_left", float(p[1]))
 	m.set_shader_parameter("w_right", float(p[2]))
 	m.set_shader_parameter("paved_left", float(p[3]))
 	m.set_shader_parameter("paved_right", float(p[4]))
+	return _with_region(m)
+
+# The surface core/junctions.gd lays where roads meet: the same tarmac, driven by its vertex data instead of the strip.
+static func junction() -> ShaderMaterial:
+	var key := "junction"
+	if _mats.has(key):
+		return _mats[key]
+	var m := shader_material(key, "road", {"noise_tex": "noise", "asphalt_tex": "asphalt", "asphalt_far": "asphalt_far", "asphalt_n": "asphalt_n"})
+	m.set_shader_parameter("junction", true)
+	m.set_shader_parameter("paved_left", 5.25)
+	m.set_shader_parameter("paved_right", 5.25)
 	return _with_region(m)
 
 static func plant(bark := "bark") -> ShaderMaterial:
@@ -83,10 +94,20 @@ static func regions() -> Dictionary:
 		_regions = d if d is Dictionary else {}
 	return _regions
 
+const Season = preload("res://core/season.gd")
+static var month := 0                 # the month the land is shown in, 1 to 12; 0 is the plain look of data/regions.json
+static var _dressed := {}
+
 static func region(id := "") -> Dictionary:
 	if region_id == "":
 		region_id = "deccan_red"
-	return regions()["regions"][region_id if id == "" else id]
+	var which := region_id if id == "" else id
+	if month == 0:
+		return regions()["regions"][which]
+	var key := "%s|%d" % [which, month]
+	if not _dressed.has(key):
+		_dressed[key] = Season.dress(regions()["regions"][which], which, month)
+	return _dressed[key]
 
 static func region_for_map(map_id: String) -> String:
 	return String(regions()["maps"].get(map_id, "deccan_red"))

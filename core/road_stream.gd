@@ -12,6 +12,7 @@ const Look = preload("res://core/look.gd")
 const Plants = preload("res://core/plants.gd")
 const PlantField = preload("res://core/plant_field.gd")
 const MeshKit = preload("res://core/mesh_kit.gd")
+const TownModels = preload("res://core/town_models.gd")
 
 var map: RoadMap
 var world: Collision
@@ -39,7 +40,8 @@ func setup(map_in: RoadMap, world_in: Collision) -> void:
 	far_quad = _make_quad()
 	field = PlantField.new()
 	add_child(field)
-	set_region(Look.region_for_map("nh48_sira"))
+	set_region(Look.region_for_map(String(map.manifest.get("map_id", ""))))
+	TownModels.warm()                         # built now, so that no frame of the drive has to wait for one
 
 # Changes the look of the land. Cells already on screen are rebuilt by the caller (unload_all, then load_now).
 func set_region(id: String) -> void:
@@ -52,7 +54,8 @@ func cells_around(center: Vector2, r: int) -> Array:
 	var out: Array = []
 	for dz in range(-r, r + 1):
 		for dx in range(-r, r + 1):
-			out.append(Vector2i(c.x + dx, c.y + dz))
+			if map.has_land(Vector2i(c.x + dx, c.y + dz)):
+				out.append(Vector2i(c.x + dx, c.y + dz))
 	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - c).length_squared() < (b - c).length_squared())
 	return out
 
@@ -72,7 +75,8 @@ func update(center: Vector2) -> void:
 	for k in cells_around(center, ring):
 		if loaded.has(k) or jobs.has(k):
 			continue
-		if jobs.size() >= max_jobs:
+		# The outermost ring is far away and is built one cell at a time, which leaves a small processor free to draw.
+		if jobs.size() >= (max_jobs if cheb(k, here) < ring else 1):
 			break
 		_start(k)
 	_collect()
@@ -135,6 +139,13 @@ func load_now(center: Vector2, r: int) -> void:
 			mutex.unlock()
 		_apply(RoadMesh.build_cell(map, k.x, k.y, region, sites))
 
+# Closing the scene waits for the cells still being built; their threads write into this node.
+func _exit_tree() -> void:
+	for k in jobs.keys():
+		if int(jobs[k]) >= 0:
+			WorkerThreadPool.wait_for_task_completion(jobs[k])
+	jobs.clear()
+
 func unload_all() -> void:
 	for k in jobs.keys():
 		if int(jobs[k]) >= 0:
@@ -164,7 +175,9 @@ func _apply(r: Dictionary) -> void:
 		var mat: Material = Look.solid()
 		if name.begins_with("road|"):
 			mat = mats.road(name.substr(5))
-		elif name == "terrain":
+		elif name == "junction":
+			mat = Look.junction()
+		elif name == "terrain" or name == "bank":
 			mat = Look.ground()
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
 	var mi := MeshInstance3D.new()
@@ -172,7 +185,9 @@ func _apply(r: Dictionary) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	_add_plants(root, k, r["plants"])
+	_add_life(root, r.get("life", {}))
 	_add_poles(root, k)
+	_add_pylons(root, k)
 	_add_signs(root, k)
 	_add_closures(root, k)
 	_add_labels(root, k)
@@ -254,6 +269,23 @@ func _outside_sites(idx: PackedInt32Array, stride: int, is_tree: bool) -> Packed
 			out.append(i)
 	return out
 
+# People, cattle and parked vehicles in front of the houses and shops, one MultiMesh per kind; drawn only close by.
+func _add_life(root: Node3D, life: Dictionary) -> void:
+	for id: String in life:
+		var rows: PackedFloat32Array = life[id]
+		var part := id.split("|")
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = TownModels.life_mesh(part[0], int(part[1]))
+		@warning_ignore("integer_division")
+		mm.instance_count = rows.size() / 12
+		mm.buffer = rows
+		var inst := MultiMeshInstance3D.new()
+		inst.multimesh = mm
+		inst.visibility_range_end = 230.0                 # measured from the middle of the group, which spans one cell
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(inst)
+
 func _add_poles(root: Node3D, k: Vector2i) -> void:
 	var idx := _outside_sites(map.cell_slot(k, "poles"), 1, false)
 	if idx.is_empty():
@@ -263,10 +295,72 @@ func _add_poles(root: Node3D, k: Vector2i) -> void:
 	mm.mesh = pole_mesh
 	mm.instance_count = idx.size()
 	for n in idx.size():
-		mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, float(idx[n]) * 1.7), map.poles[idx[n]]))
+		mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, map.pole_yaw[idx[n]]), map.poles[idx[n]]))
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
 	inst.material_override = Look.solid()
+	root.add_child(inst)
+	_add_wires(root, idx)
+
+# High-voltage lattice towers at their mapped positions, with six conductors and an earth wire back to the tower before.
+func _add_pylons(root: Node3D, k: Vector2i) -> void:
+	var idx := map.cell_slot(k, "pylons")
+	if idx.is_empty():
+		return
+	if pylon_mesh == null:
+		pylon_mesh = _make_pylon()
+	var kit := MeshKit.new()
+	kit.kind = MeshKit.M_STEEL
+	for i in idx:
+		var here := Transform3D(Basis(Vector3.UP, map.pylon_yaw[i]), map.pylon_at[i])
+		var inst := MeshInstance3D.new()
+		inst.mesh = pylon_mesh
+		inst.transform = here
+		inst.material_override = Look.solid()
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(inst)
+		if map.pylon_wire[i] == 0:
+			continue
+		var last := Transform3D(Basis(Vector3.UP, map.pylon_yaw[i - 1]), map.pylon_at[i - 1])
+		var sag := here.origin.distance_to(last.origin) * 0.028
+		for w: Vector3 in PYLON_WIRES:
+			var pts := PackedVector3Array()
+			for s in 9:
+				var t := s / 8.0
+				pts.append((last * w).lerp(here * w, t) - Vector3(0.0, sag * 4.0 * t * (1.0 - t), 0.0))
+			kit.tube(pts, 0.035, 3, Color(0.22, 0.23, 0.24))
+	if not kit.v.is_empty():
+		var inst := MeshInstance3D.new()
+		inst.mesh = kit.to_mesh(null)
+		inst.material_override = Look.solid()
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(inst)
+
+# Three sagging wires from each pole back to the one before it on the same line.
+func _add_wires(root: Node3D, idx: PackedInt32Array) -> void:
+	var k := MeshKit.new()
+	k.kind = MeshKit.M_STEEL
+	for i in idx:
+		if map.pole_wire[i] == 0 or (sites != null and sites.keeps_out(map.poles[i - 1].x, map.poles[i - 1].z)):
+			continue
+		var a := Transform3D(Basis(Vector3.UP, map.pole_yaw[i - 1]), map.poles[i - 1])
+		var b := Transform3D(Basis(Vector3.UP, map.pole_yaw[i]), map.poles[i])
+		var sag := a.origin.distance_to(b.origin) * 0.016
+		for w: Vector3 in WIRE_AT:
+			var p := a * w
+			var q := b * w
+			var pts := PackedVector3Array()
+			for s in 6:
+				var t := s / 5.0
+				pts.append(p.lerp(q, t) - Vector3(0.0, sag * 4.0 * t * (1.0 - t), 0.0))
+			k.tube(pts, 0.017, 3, Color(0.13, 0.13, 0.14))
+	if k.v.is_empty():
+		return
+	var inst := MeshInstance3D.new()
+	inst.mesh = k.to_mesh(null)
+	inst.material_override = Look.solid()
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	inst.visibility_range_end = 320.0
 	root.add_child(inst)
 
 func _add_signs(root: Node3D, k: Vector2i) -> void:
@@ -300,7 +394,7 @@ func _add_closures(root: Node3D, k: Vector2i) -> void:
 			post.position = Vector3(sx * hw, 0.65, 0)
 			n.add_child(post)
 		var board := make_sign({"kind": "board", "pos": [0.0, 1.0 + 1.2, 0.0], "base_y": 1.0, "face": [0.0, -1.0],      # faces the approaching truck
-			"lines": ["ROAD CLOSED", "END OF PILOT MAP" if str(c["why"]).begins_with("cut") else "ROAD ENDS"], "w": 2.4, "h": 0.9, "post_h": 1.2}, mats)
+			"lines": ["ROAD CLOSED", ("END OF PILOT MAP" if map.land_side == 0 else "END OF THIS MAP") if str(c["why"]).begins_with("cut") else "ROAD ENDS"], "w": 2.4, "h": 0.9, "post_h": 1.2}, mats)
 		board.position = Vector3(0, 0, 0.3)
 		n.add_child(board)
 
@@ -308,6 +402,8 @@ func _add_closures(root: Node3D, k: Vector2i) -> void:
 func _add_labels(root: Node3D, k: Vector2i) -> void:
 	for bi in map.cell_slot(k, "buildings"):
 		var b: Dictionary = map.buildings[bi]
+		if b["kind"] == "shop" and int(b["tint"]) % 2 == 0:
+			root.add_child(_shop_name(b))
 		if b["kind"] != "dhaba_hall":
 			continue
 		var c: Array = b["centre"]
@@ -324,6 +420,30 @@ func _add_labels(root: Node3D, k: Vector2i) -> void:
 		l.position = Vector3(float(c[0]) - ev.x * (hz + 0.02), float(b["base"]) + float(b["height"]) + 0.28, float(c[1]) - ev.y * (hz + 0.02))
 		l.rotation.y = atan2(-ev.x, -ev.y)
 		root.add_child(l)
+
+# The words on a shop's middle board, Kannada above English. Every other shop has them; they fade out with distance.
+func _shop_name(b: Dictionary) -> Label3D:
+	var a := float(b["yaw_en"])
+	var hx := float(b["half"][0])
+	var off := float(b["half"][1]) + 0.215
+	var bays := maxi(int(hx * 2.0 / 3.1), 1)
+	var bw := hx * 2.0 / bays
+	@warning_ignore("integer_division")
+	var x := -hx + bw * (bays / 2 + 0.5)
+	var words: Array = TownModels.SHOP_NAMES[hash(String(b["id"])) % TownModels.SHOP_NAMES.size()]
+	var l := Label3D.new()
+	l.text = "%s\n%s" % [words[0], words[1]]
+	l.font_size = 40
+	l.pixel_size = minf(0.0062, bw * 0.86 / (24.0 * maxf(String(words[1]).length(), 8.0)))
+	l.line_spacing = -8.0
+	l.shaded = false
+	l.double_sided = false
+	l.outline_size = 0
+	l.modulate = Color("fff6da")
+	l.visibility_range_end = 70.0
+	l.position = Vector3(float(b["centre"][0]) + cos(a) * x + sin(a) * off, float(b["base"]) - 0.4 + 3.22, float(b["centre"][1]) - sin(a) * x + cos(a) * off)
+	l.rotation.y = a
+	return l
 
 # ---------------------------------------------------------------- shared builders
 static func make_sign(sg: Dictionary, m: RoadMat) -> Node3D:
@@ -351,7 +471,7 @@ static func make_sign(sg: Dictionary, m: RoadMat) -> Node3D:
 	elif kind == "speed":
 		face_col = "f4f4ee"
 		text_col = Color(0.05, 0.05, 0.05)
-	elif lines.size() >= 3:
+	elif lines.size() >= 3 and str(lines[1]) == "SERVICE ROAD":                    # blue is for services, green for places
 		face_col = "1c4f9c"
 	var panel := MeshInstance3D.new()
 	if kind == "speed":
@@ -399,6 +519,37 @@ static func make_sign(sg: Dictionary, m: RoadMat) -> Node3D:
 		l.position = Vector3(0, post_h + h * 0.5 - step * (i + 0.5), 0.045)
 		root.add_child(l)
 	return root
+
+const PYLON_WIRES := [Vector3(-4.6, 17.4, 0), Vector3(4.6, 17.4, 0), Vector3(-3.9, 21.2, 0), Vector3(3.9, 21.2, 0), Vector3(-3.2, 25.0, 0), Vector3(3.2, 25.0, 0), Vector3(0, 30.0, 0)]
+static var pylon_mesh: ArrayMesh
+
+static func _make_pylon() -> ArrayMesh:
+	var k := MeshKit.new()
+	k.kind = MeshKit.M_STEEL
+	var col := Color(0.62, 0.64, 0.65)
+	var at := func(y: float) -> float: return lerpf(3.2, 0.75, minf(y / 17.0, 1.0)) if y < 17.0 else lerpf(0.75, 0.12, (y - 17.0) / 13.0)
+	var levels := [0.0, 5.0, 9.5, 13.5, 17.0, 21.0, 25.0, 30.0]
+	for n in levels.size() - 1:
+		var y0: float = levels[n]
+		var y1: float = levels[n + 1]
+		var r0: float = at.call(y0)
+		var r1: float = at.call(y1)
+		for q in 4:
+			var a := Vector2(1, 1).rotated(q * PI * 0.5)
+			var b := Vector2(1, 1).rotated((q + 1) * PI * 0.5)
+			k.tube(PackedVector3Array([Vector3(a.x * r0, y0 - (0.4 if n == 0 else 0.0), a.y * r0), Vector3(a.x * r1, y1, a.y * r1)]), 0.10, 3, col)
+			k.tube(PackedVector3Array([Vector3(a.x * r0, y0, a.y * r0), Vector3(b.x * r1, y1, b.y * r1)]), 0.05, 3, col)
+			k.tube(PackedVector3Array([Vector3(b.x * r0, y0, b.y * r0), Vector3(a.x * r1, y1, a.y * r1)]), 0.05, 3, col)
+	for arm: Array in [[18.6, 4.6], [22.4, 3.9], [26.2, 3.2]]:
+		for sx: float in [-1.0, 1.0]:
+			var tip := Vector3(sx * float(arm[1]), arm[0], 0)
+			for z: float in [-0.5, 0.5]:
+				k.tube(PackedVector3Array([Vector3(sx * 0.5, float(arm[0]) + 0.1, z), tip]), 0.06, 3, col)
+			k.tube(PackedVector3Array([Vector3(sx * 0.35, float(arm[0]) + 1.5, 0), tip]), 0.05, 3, col)
+			k.tube(PackedVector3Array([tip, tip - Vector3(0, 1.2, 0)]), 0.09, 5, Color(0.34, 0.22, 0.16))
+	return k.to_mesh(null)
+
+const WIRE_AT := [Vector3(-0.95, 7.76, 0.11), Vector3(0.0, 8.41, 0.0), Vector3(0.95, 7.76, 0.11)]       # tops of the insulators below
 
 # The tapering concrete pole of an Indian roadside line: cross-arm, brace and three insulators.
 static func _make_pole() -> ArrayMesh:

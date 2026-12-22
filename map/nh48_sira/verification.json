@@ -190,7 +190,21 @@
   "values": {}
  },
  {
-  "detail": "5847 trees, 0 on a road",
+  "detail": "136 poles, 0 too near a road",
+  "id": "poles_off_road",
+  "status": "pass",
+  "title": "No electricity pole stands on a road or at its edge",
+  "values": {}
+ },
+ {
+  "detail": "10 signs, on a road: none",
+  "id": "signs_off_road",
+  "status": "pass",
+  "title": "No sign stands on a road",
+  "values": {}
+ },
+ {
+  "detail": "5845 trees, 0 on a road",
   "id": "trees_off_road",
   "status": "pass",
   "title": "No tree stands on a road surface",
