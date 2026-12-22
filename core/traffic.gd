@@ -18,6 +18,8 @@ const RoadMap = preload("res://core/road_map.gd")
 const Collision = preload("res://core/collision.gd")
 
 const CHAINS := [["nb_in", "nb_out", "NH 48 toward Chitradurga"], ["sb_in", "sb_out", "NH 48 toward Tumakuru"]]
+const FAR_M := 340.0                        # beyond the distance at which vehicles are drawn (core/traffic_view.gd)
+const FAR_TICKS := 6
 const BOX_RADIUS_M := 150.0
 const PLAYER_LANE_RANGE_M := 10.5
 const RESPAWN_CLEAR_M := 120.0         # the entry must be this far from the player to re-spawn there
@@ -165,7 +167,7 @@ func _spawn(ci: int, s: float, at_entry: bool) -> bool:
 	var vdes := rng.randf_range(float(kmh_range[0]), float(kmh_range[1])) / 3.6
 	var v := {"id": _next_id, "box": "ai_%d" % _next_id, "kind": kind, "chain": ci, "lane": lane, "lat": lat, "lat_to": lat,
 		"s": s, "v": vdes * (0.4 if at_entry else 0.9), "vdes": vdes, "len": float(kd["len"]), "wid": float(kd["wid"]),
-		"seg": 0, "hold": 0.0, "variant": rng.randi() % 6, "alive": true, "lc_t": rng.randf() * 1.2, "wait": 0.0}
+		"seg": 0, "hold": 0.0, "variant": rng.randi() % 6, "alive": true, "lc_t": rng.randf() * 1.2, "wait": 0.0, "at": Vector2(p["p"].x, p["p"].z)}
 	_next_id += 1
 	vehicles.append(v)
 	_by_box[v["box"]] = v
@@ -213,8 +215,10 @@ func project(ci: int, q: Vector2) -> Dictionary:
 	var ch: Dictionary = chains[ci]
 	var pts: PackedVector3Array = ch["pts"]
 	var best := _scan(ch, q, maxi(int(ch["hint"]) - 30, 0), mini(int(ch["hint"]) + 30, pts.size() - 2))
-	if float(best["d"]) > 14.0:
+	# Far from the line the whole of it is searched, unless the last search was close by: then the answer is close by too.
+	if float(best["d"]) > 14.0 and (not ch.has("q") or (ch["q"] as Vector2).distance_squared_to(q) > 100.0):
 		best = _scan(ch, q, 0, pts.size() - 2)
+	ch["q"] = q
 	ch["hint"] = int(best["i"])
 	return best
 
@@ -270,9 +274,17 @@ func _tick(h: float, pl: Dictionary) -> void:
 		for v: Dictionary in vehicles:
 			if int(v["chain"]) == ci and bool(v["alive"]):
 				order.append(v)
-		order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["s"]) < float(b["s"]))
+		order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["s"] < b["s"])
 		for k in order.size():
-			_drive(order[k], order, k, ch, h)
+			var v: Dictionary = order[k]
+			# Beyond FAR_M a vehicle decides (speed, lane) every FAR_TICKS ticks, a different few on each tick, and
+			# keeps its speed in between. It still moves on every tick, so gaps to its neighbours stay exact.
+			if (v.get("at", player_pos) as Vector2).distance_squared_to(player_pos) < FAR_M * FAR_M:
+				_drive(v, order, k, ch, h, h)
+			elif (int(stats["ticks"]) + int(v["id"])) % FAR_TICKS == 0:
+				_drive(v, order, k, ch, h, h * FAR_TICKS)
+			else:
+				v["s"] += v["v"] * h
 		for v: Dictionary in order:
 			if float(v["s"]) > float(ch["len"]) - 8.0:
 				_retire(v)
@@ -285,7 +297,8 @@ func _tick(h: float, pl: Dictionary) -> void:
 func _overlap(a: Dictionary, b: Dictionary) -> bool:
 	return absf(float(a["lat"]) - float(b["lat"])) < (float(a["wid"]) + float(b["wid"])) * 0.5 + 0.35
 
-func _drive(v: Dictionary, order: Array, k: int, ch: Dictionary, h: float) -> void:
+# `h` is how far the vehicle moves on now, `think` the time since it last decided anything.
+func _drive(v: Dictionary, order: Array, k: int, ch: Dictionary, h: float, think: float) -> void:
 	var pp: Dictionary = ch["pp"]
 	var gap := INF
 	var vl := 0.0
@@ -313,17 +326,17 @@ func _drive(v: Dictionary, order: Array, k: int, ch: Dictionary, h: float) -> vo
 			acc = -9.0
 	acc = clampf(acc, -9.0, a)
 	if float(v["hold"]) > 0.0:
-		v["hold"] = float(v["hold"]) - h
+		v["hold"] = float(v["hold"]) - think
 		vv = 0.0
 	else:
-		vv = maxf(vv + acc * h, 0.0)
+		vv = maxf(vv + acc * think, 0.0)
 	v["v"] = vv
 	v["s"] = float(v["s"]) + vv * h
-	v["lc_t"] = float(v["lc_t"]) - h
+	v["lc_t"] = float(v["lc_t"]) - think
 	if float(v["lc_t"]) <= 0.0:
 		v["lc_t"] = 0.6 + rng.randf() * 0.6
 		_consider_lane_change(v, order, ch, gap, vl)
-	v["lat"] = move_toward(float(v["lat"]), float(v["lat_to"]), 1.1 * h)
+	v["lat"] = move_toward(float(v["lat"]), float(v["lat_to"]), 1.1 * think)
 
 func _lane_free(v: Dictionary, order: Array, ch: Dictionary, lat: float) -> bool:
 	var pp: Dictionary = ch["pp"]
@@ -411,6 +424,7 @@ func _try_respawn(v: Dictionary, h: float) -> void:
 	v["wid"] = float(kd["wid"])
 	v["hold"] = 0.0
 	v["variant"] = rng.randi() % 6
+	v["at"] = Vector2(entry["p"].x, entry["p"].z)
 	v["alive"] = true
 	stats["respawns"] = int(stats["respawns"]) + 1
 	if world != null:
@@ -418,17 +432,18 @@ func _try_respawn(v: Dictionary, h: float) -> void:
 		_add_box(v)
 
 func _sync_boxes() -> void:
-	if world == null:
-		return
 	var r2 := BOX_RADIUS_M * BOX_RADIUS_M
 	for v: Dictionary in vehicles:
 		if not bool(v["alive"]):
+			continue
+		if (v.get("at", player_pos) as Vector2).distance_squared_to(player_pos) > FAR_M * FAR_M and (int(stats["ticks"]) + int(v["id"])) % FAR_TICKS != 0:
 			continue
 		var ch: Dictionary = chains[int(v["chain"])]
 		var cp := _chain_point(ch, float(v["s"]), float(v["lat"]), int(v["seg"]))
 		var p: Vector3 = cp["p"]
 		v["seg"] = int(cp["i"])
-		if Vector2(p.x, p.z).distance_squared_to(player_pos) > r2:
+		v["at"] = Vector2(p.x, p.z)
+		if world == null or Vector2(p.x, p.z).distance_squared_to(player_pos) > r2:
 			continue
 		var t: Vector2 = cp["t"]
 		world.move_obb(String(v["box"]), p.x, p.z, atan2(-t.x, -t.y), p.y - 0.5, p.y + 3.6)
@@ -446,8 +461,9 @@ func player_hit(box_id: String) -> void:
 func near(centre: Vector2, radius: float) -> Array:
 	var out: Array = []
 	var r2 := radius * radius
+	var wide := (radius + 40.0) * (radius + 40.0)
 	for v: Dictionary in vehicles:
-		if not bool(v["alive"]):
+		if not v["alive"] or (v.get("at", centre) as Vector2).distance_squared_to(centre) > wide:       # "at" may be a few metres old
 			continue
 		var ch: Dictionary = chains[int(v["chain"])]
 		var cp := _chain_point(ch, float(v["s"]), float(v["lat"]), int(v["seg"]))

@@ -1,0 +1,47 @@
+{
+  "note": "CC0 (public domain) source photos used to make the game's textures. Only processed, smaller versions ship with the game.",
+  "limit_mb": 170,
+  "polyhaven_textures": {
+    "asphalt_02": ["Diffuse", "nor_gl", "arm"],
+    "aerial_asphalt_01": ["Diffuse", "nor_gl"],
+    "concrete_wall_008": ["Diffuse", "nor_gl"],
+    "worn_plaster_wall": ["Diffuse", "nor_gl"],
+    "box_profile_metal_sheet": ["Diffuse", "nor_gl"],
+    "corrugated_iron_02": ["Diffuse", "nor_gl", "arm"],
+    "painted_metal_shutter": ["Diffuse", "nor_gl"],
+    "clay_roof_tiles_02": ["Diffuse", "nor_gl"],
+    "brown_planks_03": ["Diffuse", "nor_gl"],
+    "fabric_leather_01": ["Diffuse", "nor_gl"],
+    "hessian_230": ["Diffuse", "nor_gl"],
+    "palm_tree_bark": ["Diffuse", "nor_gl"],
+    "bark_brown_02": ["Diffuse", "nor_gl"],
+    "red_laterite_soil_stones": ["Diffuse", "nor_gl"],
+    "withered_grass": ["Diffuse", "nor_gl"],
+    "sparse_grass": ["Diffuse", "nor_gl"],
+    "leafy_grass": ["Diffuse", "nor_gl"],
+    "sandy_gravel_02": ["Diffuse", "nor_gl"],
+    "dry_ground_01": ["Diffuse", "nor_gl"],
+    "mud_cracked_dry_03": ["Diffuse", "nor_gl"],
+    "farm_soil": ["Diffuse", "nor_gl"],
+    "sand_01": ["Diffuse", "nor_gl"],
+    "forest_ground_04": ["Diffuse", "nor_gl"],
+    "rocky_terrain_02": ["Diffuse", "nor_gl"],
+    "aerial_grass_rock": ["Diffuse", "nor_gl"]
+  },
+  "polyhaven_hdris": {
+    "kloofendal_48d_partly_cloudy_puresky": "4k",
+    "kloofendal_overcast_puresky": "2k",
+    "qwantani_sunset_puresky": "2k",
+    "qwantani_night_puresky": "2k"
+  },
+  "polyhaven_models": [
+    "island_tree_02", "shrub_02", "shrub_03", "shrub_04",
+    "grass_medium_01", "grass_medium_02", "weed_plant_02", "rock_07", "rock_09"
+  ],
+  "ambientcg": {
+    "LeafSet005": "1K-JPG",
+    "LeafSet010": "1K-JPG",
+    "LeafSet022": "1K-JPG",
+    "LeafSet023": "1K-JPG"
+  }
+}

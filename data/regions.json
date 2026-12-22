@@ -1,0 +1,108 @@
+{
+	"version": 1,
+	"note": "How each part of India looks in the game: soil, ground cover, plants, land shape and air. Written from general school-geography knowledge of India's soil groups and physical regions; it is game art direction, not a soil or land-cover survey. soil and cover give a photo texture and the average colour (sRGB) it is shown in; cover's number is how much of the open land it takes. Only the Sira pilot has a real road so far; the other regions can be previewed on that road with the O key.",
+	"maps": {"nh48_sira": "deccan_red"},
+	"order": ["deccan_red", "deccan_black", "thar", "aravali", "vindhya", "gangetic", "himalaya", "ladakh", "western_ghats", "northeast", "eastern_ghats", "west_coast", "east_coast", "islands"],
+	"regions": {
+		"deccan_red": {
+			"name": "Deccan plateau, red soil", "where": "southern Karnataka, Telangana, Rayalaseema, interior Tamil Nadu", "soil_group": "Red and yellow",
+			"soil": ["soil_red", "9c6240"], "cover": ["grass_dry", "a8935f", 0.52], "fields": 0.75,
+			"crops": ["b98a4e", "7f9446", "8a5a3a", "c8ab68"], "tree_density": 1.0,
+			"trees": {"neem": 3, "mango": 2, "babul": 3, "eucalyptus": 2, "coconut": 2, "peepal": 1, "palmyra": 1},
+			"ground": {"grass_dry": 6, "scrub": 2, "grass_green": 1}, "ground_density": 1.0,
+			"hills": {"style": "granite", "height": 1.0, "color": "8a8468", "top": "a39a80"}, "haze": "d9d5c4", "haze_m": 520
+		},
+		"deccan_black": {
+			"name": "Deccan plateau, black cotton soil", "where": "Maharashtra, Malwa, northern Karnataka, parts of Gujarat and Telangana", "soil_group": "Black (regur)",
+			"soil": ["soil_cracked", "4a423c"], "cover": ["grass_dry", "9c8a5c", 0.42], "fields": 0.9,
+			"crops": ["57504a", "8a9448", "4d463f", "c9b98a"], "tree_density": 0.7,
+			"trees": {"neem": 3, "babul": 4, "mango": 2, "peepal": 1, "teak_dry": 1},
+			"ground": {"grass_dry": 6, "scrub": 1, "crop": 2}, "ground_density": 1.0,
+			"hills": {"style": "mesa", "height": 1.0, "color": "857c62", "top": "8f8768"}, "haze": "dad6c6", "haze_m": 520
+		},
+		"thar": {
+			"name": "Thar desert", "where": "western Rajasthan", "soil_group": "Arid (desert)",
+			"soil": ["sand", "cba672"], "cover": ["soil_sandy", "bf9c68", 0.30], "fields": 0.0,
+			"crops": ["d8b880", "d8b880", "d8b880", "d8b880"], "tree_density": 0.10,
+			"trees": {"babul": 1}, "ground": {"scrub": 3, "grass_dry": 2}, "ground_density": 0.35,
+			"hills": {"style": "dunes", "height": 0.5, "color": "d9bd8a", "top": "e4cb9a"}, "haze": "ecdfc2", "haze_m": 480
+		},
+		"aravali": {
+			"name": "Aravali hills", "where": "eastern Rajasthan, southern Haryana, northern Gujarat", "soil_group": "Red and yellow, stony",
+			"soil": ["soil_sandy", "ac8a62"], "cover": ["grass_dry", "a08c5a", 0.45], "fields": 0.4,
+			"crops": ["c2a26a", "a59a55", "b58f5c", "cdb67c"], "tree_density": 0.45,
+			"trees": {"babul": 5, "teak_dry": 3, "neem": 2}, "ground": {"scrub": 5, "grass_dry": 4}, "ground_density": 0.8,
+			"hills": {"style": "ridges", "height": 1.5, "color": "9a8466", "top": "ab9576"}, "haze": "e4d9c2", "haze_m": 500
+		},
+		"vindhya": {
+			"name": "Vindhya and Satpura uplands", "where": "Madhya Pradesh, southern Uttar Pradesh", "soil_group": "Mixed red, yellow and black",
+			"soil": ["soil_cracked", "8e7050"], "cover": ["grass_dry", "a08a58", 0.6], "fields": 0.6,
+			"crops": ["b49a62", "93964c", "75604a", "cbb274"], "tree_density": 1.0,
+			"trees": {"teak_dry": 5, "neem": 2, "mango": 2, "bamboo": 1, "peepal": 1}, "ground": {"grass_dry": 7, "scrub": 2}, "ground_density": 1.0,
+			"hills": {"style": "mesa", "height": 1.5, "color": "8d8160", "top": "77734f"}, "haze": "d8d6c4", "haze_m": 520
+		},
+		"gangetic": {
+			"name": "Gangetic plains", "where": "Punjab, Haryana, Uttar Pradesh, Bihar, West Bengal", "soil_group": "Alluvial",
+			"soil": ["soil_farm", "9c8462"], "cover": ["grass_leafy", "7c8c48", 0.75], "fields": 1.0,
+			"crops": ["8fae3e", "c9c24a", "7fa03c", "b59a68"], "tree_density": 0.8,
+			"trees": {"eucalyptus": 4, "mango": 4, "peepal": 1, "neem": 2, "bamboo": 1, "banana": 1}, "ground": {"grass_green": 5, "crop": 4, "scrub": 1}, "ground_density": 1.2,
+			"hills": {"style": "flat", "height": 0.25, "color": "8d9c88", "top": "93a18e"}, "haze": "dfe0d2", "haze_m": 400
+		},
+		"himalaya": {
+			"name": "Himalaya", "where": "Himachal Pradesh, Uttarakhand, Sikkim, Arunachal Pradesh", "soil_group": "Forest and mountain",
+			"soil": ["forest_floor", "7a6650"], "cover": ["grass_green", "6c8446", 0.75], "fields": 0.2,
+			"crops": ["8f9c50", "a6a45c", "7c8c44", "b3a26c"], "tree_density": 1.5,
+			"trees": {"deodar": 9, "peepal": 1}, "ground": {"grass_green": 5, "scrub": 3}, "ground_density": 1.2,
+			"hills": {"style": "snow_peaks", "height": 3.0, "color": "5f7358", "top": "eef3f7"}, "haze": "d5e2ec", "haze_m": 540
+		},
+		"ladakh": {
+			"name": "Ladakh cold desert", "where": "Ladakh, Spiti", "soil_group": "Cold arid, stony",
+			"soil": ["soil_sandy", "a89a88"], "cover": ["forest_floor", "988a78", 0.45], "fields": 0.0,
+			"crops": ["b8a88e", "b8a88e", "b8a88e", "b8a88e"], "tree_density": 0.05,
+			"trees": {"eucalyptus": 1}, "ground": {"scrub": 1}, "ground_density": 0.15,
+			"hills": {"style": "snow_peaks", "height": 3.0, "color": "9c8470", "top": "f2f4f6"}, "haze": "cfe0ee", "haze_m": 548
+		},
+		"western_ghats": {
+			"name": "Western Ghats rainforest", "where": "Kerala, coastal Karnataka, Goa and Maharashtra hills", "soil_group": "Laterite and forest",
+			"soil": ["soil_red", "8c5236"], "cover": ["grass_green", "4f7432", 0.92], "fields": 0.15,
+			"crops": ["5f8c34", "6f9a3c", "4f7a30", "7fa448"], "tree_density": 2.0,
+			"trees": {"mango": 5, "peepal": 3, "bamboo": 3, "coconut": 3, "banana": 2, "areca": 2}, "ground": {"grass_green": 7, "bush": 4}, "ground_density": 1.6,
+			"hills": {"style": "ridges", "height": 2.4, "color": "4f7048", "top": "5d7d58"}, "haze": "d3dfdd", "haze_m": 420
+		},
+		"northeast": {
+			"name": "North-East rainforest hills", "where": "Assam, Meghalaya, Nagaland, Manipur, Mizoram, Tripura", "soil_group": "Laterite, forest and alluvial",
+			"soil": ["soil_farm", "946444"], "cover": ["grass_green", "4c7034", 0.92], "fields": 0.35,
+			"crops": ["58903a", "74a044", "4a7c32", "8aac50"], "tree_density": 2.0,
+			"trees": {"bamboo": 6, "mango": 4, "banana": 3, "areca": 3, "peepal": 2}, "ground": {"grass_green": 7, "bush": 3}, "ground_density": 1.6,
+			"hills": {"style": "ridges", "height": 2.0, "color": "4d6f55", "top": "5f8068"}, "haze": "d2dee2", "haze_m": 400
+		},
+		"eastern_ghats": {
+			"name": "Eastern Ghats", "where": "Odisha, Andhra Pradesh and Tamil Nadu hills", "soil_group": "Red and laterite",
+			"soil": ["soil_red", "965c3e"], "cover": ["grass_leafy", "7c7e48", 0.65], "fields": 0.5,
+			"crops": ["8f9a48", "b1905a", "7a8c40", "9a6c48"], "tree_density": 1.3,
+			"trees": {"mango": 4, "teak_dry": 2, "neem": 2, "palmyra": 2, "bamboo": 1, "babul": 1}, "ground": {"grass_dry": 4, "bush": 3, "grass_green": 2}, "ground_density": 1.2,
+			"hills": {"style": "ridges", "height": 1.5, "color": "6f7c58", "top": "7d8866"}, "haze": "dadccd", "haze_m": 480
+		},
+		"west_coast": {
+			"name": "West coast", "where": "Konkan, Canara and Malabar", "soil_group": "Laterite and coastal alluvial",
+			"soil": ["soil_red", "965a3c"], "cover": ["grass_green", "5c7e3a", 0.82], "fields": 0.5,
+			"crops": ["6c9a3a", "82a848", "5c8834", "94b058"], "tree_density": 1.4,
+			"trees": {"coconut": 9, "areca": 3, "mango": 3, "banana": 2}, "ground": {"grass_green": 7, "bush": 2}, "ground_density": 1.4,
+			"hills": {"style": "ridges", "height": 1.2, "color": "5d7c5c", "top": "6b8a6c"}, "haze": "dae5e8", "haze_m": 460
+		},
+		"east_coast": {
+			"name": "East coast", "where": "Coromandel, Andhra and Odisha deltas", "soil_group": "Alluvial and sandy",
+			"soil": ["sand", "bca27a"], "cover": ["grass_leafy", "72823f", 0.7], "fields": 0.95,
+			"crops": ["7ca03e", "9ab24c", "a88f60", "6c9238"], "tree_density": 0.9,
+			"trees": {"palmyra": 6, "coconut": 5, "neem": 2, "babul": 1, "banana": 1}, "ground": {"grass_green": 4, "crop": 3, "grass_dry": 2}, "ground_density": 1.2,
+			"hills": {"style": "flat", "height": 0.3, "color": "8b9f98", "top": "93a8a2"}, "haze": "dfe7e6", "haze_m": 440
+		},
+		"islands": {
+			"name": "Andaman and Nicobar Islands", "where": "Andaman and Nicobar", "soil_group": "Forest loam and coral sand",
+			"soil": ["sand", "c8b692"], "cover": ["grass_green", "4a7236", 0.9], "fields": 0.05,
+			"crops": ["5c8c38", "6c9a40", "4c7c30", "7ca44c"], "tree_density": 2.0,
+			"trees": {"coconut": 7, "mango": 4, "peepal": 2, "areca": 2, "banana": 1}, "ground": {"grass_green": 6, "bush": 4}, "ground_density": 1.6,
+			"hills": {"style": "ridges", "height": 0.9, "color": "4c7356", "top": "5a8266"}, "haze": "d6e8ee", "haze_m": 500
+		}
+	}
+}

@@ -9,6 +9,8 @@ extends RefCounted
 
 const RoadMap = preload("res://core/road_map.gd")
 const RoadMat = preload("res://core/road_mat.gd")
+const Plants = preload("res://core/plants.gd")
+const MeshKit = preload("res://core/mesh_kit.gd")
 
 const PERIOD := 9.0
 const BARRIER_H := 0.9
@@ -26,6 +28,17 @@ class Soup:
 	var uv := PackedVector2Array()
 	var c := PackedColorArray()
 	var i := PackedInt32Array()
+	var kind := 0                          # MeshKit.M_* surface of the quads added next (vertex alpha)
+
+	# Adds a MeshKit model at a place in the world.
+	func add_kit(k: MeshKit, at: Transform3D) -> void:
+		var base := v.size()
+		v.append_array(at * k.v)
+		n.append_array(Transform3D(at.basis, Vector3.ZERO) * k.n)
+		c.append_array(k.c)
+		uv.append_array(k._uvs())
+		for j in k.i:
+			i.append(base + j)
 
 	func vert(p: Vector3, nrm: Vector3, u: Vector2, col: Color) -> int:
 		v.append(p)
@@ -42,20 +55,24 @@ class Soup:
 	# Quad whose corners a, b, c, d run around its edge; wound so the front faces `out`.
 	func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, out: Vector3, col: Color) -> void:
 		var front := (c - a).cross(b - a)
+		col.a = float(kind) / 15.0
+		var along := Vector3.UP.cross(out)
+		along = along.normalized() if along.length() > 0.3 else Vector3.ZERO
+		var m := func(p: Vector3) -> Vector2: return Vector2(p.dot(along), -p.y) if along != Vector3.ZERO else Vector2(p.x, p.z)
 		var ia: int
 		var ib: int
 		var ic: int
 		var id: int
 		if front.dot(out) >= 0.0:
-			ia = vert(a, out, Vector2.ZERO, col)
-			ib = vert(b, out, Vector2.ZERO, col)
-			ic = vert(c, out, Vector2.ZERO, col)
-			id = vert(d, out, Vector2.ZERO, col)
+			ia = vert(a, out, m.call(a), col)
+			ib = vert(b, out, m.call(b), col)
+			ic = vert(c, out, m.call(c), col)
+			id = vert(d, out, m.call(d), col)
 		else:
-			ia = vert(a, out, Vector2.ZERO, col)
-			ib = vert(d, out, Vector2.ZERO, col)
-			ic = vert(c, out, Vector2.ZERO, col)
-			id = vert(b, out, Vector2.ZERO, col)
+			ia = vert(a, out, m.call(a), col)
+			ib = vert(d, out, m.call(d), col)
+			ic = vert(c, out, m.call(c), col)
+			id = vert(b, out, m.call(b), col)
 		tri(ia, ib, ic)
 		tri(ia, ic, id)
 
@@ -77,37 +94,30 @@ static func _soup(soups: Dictionary, name: String) -> Soup:
 static func yaw_of(t: Vector2) -> float:
 	return atan2(-t.x, -t.y)               # vehicle convention: forward is (-sin yaw, -cos yaw)
 
-static func build_cell(map: RoadMap, cx: int, cz: int) -> Dictionary:
+# region: how the land looks and what grows there (core/look.gd); empty builds the bare geometry. sites: core/road_sites.gd or null.
+static func build_cell(map: RoadMap, cx: int, cz: int, region := {}, sites = null) -> Dictionary:
 	var key := Vector2i(cx, cz)
 	var soups := {}
 	var obbs: Array = []
-	_terrain(map, cx, cz, _soup(soups, "terrain"))
+	var dist := Plants.road_distance(map, key)
+	_terrain(map, cx, cz, _soup(soups, "terrain"), dist)
 	_roads(map, key, soups, obbs)
 	_median(map, key, soups, obbs)
 	_buildings(map, key, soups, obbs)
 	_facility(map, key, soups)
 	_closures(map, key, obbs)
-	return {"key": key, "soups": soups, "obbs": obbs}
+	return {"key": key, "soups": soups, "obbs": obbs, "plants": Plants.scatter(map, key, region, dist, sites) if not region.is_empty() else {}}
 
 # ---------------------------------------------------------------- terrain
-# The Deccan plateau in the dry season: straw-coloured grass with patches of red-brown soil, and green irrigated
-# fields in a few places. Game colours (linear numbers), not a survey of the land cover.
-static func ground_color(x: float, z: float, nrm: Vector3) -> Color:
-	var n1 := sin(x * 0.019 + 1.7) * sin(z * 0.023 + 0.3)
-	var n2 := sin(x * 0.071 + z * 0.043)
-	var n3 := sin(x * 0.0113 - z * 0.0171 + 2.0) * sin(z * 0.0097 + x * 0.0041)
-	var soil := clampf(0.5 + 0.45 * n1 + 0.15 * n2, 0.0, 1.0)
-	var c := Color(0.52, 0.43, 0.22).lerp(Color(0.40, 0.22, 0.13), smoothstep(0.55, 0.85, soil))
-	c = c.lerp(Color(0.20, 0.36, 0.10), clampf((n3 - 0.15) * 3.0, 0.0, 1.0) * 0.8)
-	return c * clampf(1.0 - (1.0 - nrm.y) * 2.0, 0.55, 1.0)
-
-static func _terrain(map: RoadMap, cx: int, cz: int, s: Soup) -> void:
+# The colours come from shaders/ground.gdshader; the mesh only says how near a road each point is.
+static func _terrain(map: RoadMap, cx: int, cz: int, s: Soup, dist: PackedFloat32Array) -> void:
 	var n := roundi(map.cell_m / map.t_step)
 	var i0 := roundi((cx * map.cell_m - map.t_x0) / map.t_step)
 	var j0 := roundi((cz * map.cell_m - map.t_z0) / map.t_step)
 	var x0 := cx * map.cell_m
 	var z0 := cz * map.cell_m
 	var base := s.v.size()
+	var row := int(map.cell_m / Plants.RASTER) + 1
 	for j in n + 1:
 		for i in n + 1:
 			var gi := i0 + i
@@ -116,8 +126,10 @@ static func _terrain(map: RoadMap, cx: int, cz: int, s: Soup) -> void:
 			var hz := map.terrain_at(gi, gj + 1) - map.terrain_at(gi, gj - 1)
 			var nrm := Vector3(-hx, 2.0 * map.t_step, -hz).normalized()
 			var x := x0 + i * map.t_step
+			var near_road := dist[int(j * map.t_step / Plants.RASTER) * row + int(i * map.t_step / Plants.RASTER)]
+			var verge := 1.0 - smoothstep(1.0, 13.0, near_road)            # bare soil beside the road, cover and fields further out
 			var z := z0 + j * map.t_step
-			s.vert(Vector3(x, map.terrain_at(gi, gj), z), nrm, Vector2.ZERO, ground_color(x, z, nrm))
+			s.vert(Vector3(x, map.terrain_at(gi, gj), z), nrm, Vector2.ZERO, Color(verge, clampf(1.0 - (1.0 - nrm.y) * 2.0, 0.55, 1.0), 0.0))
 	for j in n:
 		for i in n:
 			var a := base + j * (n + 1) + i
@@ -170,6 +182,7 @@ static func _strip(map: RoadMap, ei: int, si: int, soups: Dictionary, obbs: Arra
 		return
 	# Deck: concrete faces below the surface and a parapet along each edge.
 	var sc := _soup(soups, "solid")
+	sc.kind = MeshKit.M_CONCRETE
 	var down := Vector3(0, -DECK_T, 0)
 	var lw0 := Vector3(l0.x, 0, l0.y)
 	sc.quad(pl0, pl1, pl1 + down, pl0 + down, lw0, CONCRETE)
@@ -208,15 +221,26 @@ static func _median(map: RoadMap, key: Vector2i, soups: Dictionary, obbs: Array)
 		var la := _left(ta)
 		var lb := _left(tb)
 		var s := _soup(soups, "solid")
-		var h := Vector3(0, BARRIER_H, 0)
+		s.kind = MeshKit.M_CONCRETE
 		var hw := BARRIER_HALF
 		var a_l := Vector3(a.x + la.x * hw, a.y, a.z + la.y * hw)
 		var a_r := Vector3(a.x - la.x * hw, a.y, a.z - la.y * hw)
 		var b_l := Vector3(b.x + lb.x * hw, b.y, b.z + lb.y * hw)
 		var b_r := Vector3(b.x - lb.x * hw, b.y, b.z - lb.y * hw)
-		s.quad(a_l, b_l, b_l + h, a_l + h, Vector3(la.x, 0, la.y), CONCRETE.lightened(0.12))
-		s.quad(a_r, b_r, b_r + h, a_r + h, Vector3(-la.x, 0, -la.y), CONCRETE.lightened(0.12))
-		s.quad(a_l + h, b_l + h, b_r + h, a_r + h, Vector3.UP, CONCRETE.lightened(0.2))
+		# the usual highway barrier profile: a foot, a slope and a narrow upright; the foot is painted in yellow and black blocks
+		var paint := Color(0.70, 0.55, 0.16) if i % 2 == 0 else Color(0.16, 0.16, 0.15)
+		for side: float in [1.0, -1.0]:
+			var steps := [[1.0, -0.35, 1.0, 0.09], [1.0, 0.09, 0.55, 0.36], [0.55, 0.36, 0.30, BARRIER_H]]
+			for q in 3:
+				var st: Array = steps[q]
+				var p0 := Vector3(a.x + la.x * hw * side * float(st[0]), a.y + float(st[1]), a.z + la.y * hw * side * float(st[0]))
+				var p1 := Vector3(b.x + lb.x * hw * side * float(st[0]), b.y + float(st[1]), b.z + lb.y * hw * side * float(st[0]))
+				var p2 := Vector3(b.x + lb.x * hw * side * float(st[2]), b.y + float(st[3]), b.z + lb.y * hw * side * float(st[2]))
+				var p3 := Vector3(a.x + la.x * hw * side * float(st[2]), a.y + float(st[3]), a.z + la.y * hw * side * float(st[2]))
+				var lean := 0.0 if q == 0 else (0.45 if q == 1 else 0.12)
+				s.quad(p0, p1, p2, p3, Vector3(la.x * side, lean, la.y * side).normalized(), paint if q == 0 else CONCRETE.lightened(0.10))
+		var h := Vector3(0, BARRIER_H, 0)
+		s.quad(a.lerp(a_l, 0.3) + h, b.lerp(b_l, 0.3) + h, b.lerp(b_r, 0.3) + h, a.lerp(a_r, 0.3) + h, Vector3.UP, CONCRETE.lightened(0.2))
 		if i < map.median_bridge.size() and map.median_bridge[i] > 0:
 			# the gap between two decks of one structure is closed with a slab so the barrier has something to stand on
 			var gap := map.median_gap[i] * 0.5 + 0.6
@@ -255,6 +279,59 @@ static func box(s: Soup, corners: Array, y0: float, y1: float, wall: Color, roof
 	s.quad(Vector3(corners[0].x, 0, corners[0].y) + top, Vector3(corners[1].x, 0, corners[1].y) + top,
 		Vector3(corners[2].x, 0, corners[2].y) + top, Vector3(corners[3].x, 0, corners[3].y) + top, Vector3.UP, roof)
 
+# A plastered roadside building with its front towards +z: plinth, piers, shutters or an open dining front under a tin
+# awning, windows down the sides, a parapet and the black water tank that every Indian roof seems to have.
+static func roadside_building(hx: float, hz: float, h: float, wall: Color, trim: Color, kind: String, seed_: int) -> MeshKit:
+	var k := MeshKit.new()
+	k.kind = MeshKit.M_PLASTER
+	k.box(Vector3(0, h * 0.5, 0), Vector3(hx * 2.0, h, hz * 2.0), wall)
+	k.box(Vector3(0, h + 0.28, hz - 0.08), Vector3(hx * 2.0, 0.56, 0.16), wall.lightened(0.08))
+	k.box(Vector3(0, h + 0.28, -hz + 0.08), Vector3(hx * 2.0, 0.56, 0.16), wall)
+	for sx: float in [-1.0, 1.0]:
+		k.box(Vector3(sx * (hx - 0.08), h + 0.28, 0), Vector3(0.16, 0.56, hz * 2.0 - 0.32), wall)
+	k.kind = MeshKit.M_CONCRETE
+	k.box(Vector3(0, 0.30, 0), Vector3(hx * 2.0 + 0.3, 0.60, hz * 2.0 + 0.3), Color(0.58, 0.56, 0.52))
+	k.box(Vector3(0, h + 0.02, 0), Vector3(hx * 2.0 + 0.7, 0.14, hz * 2.0 + 0.7), trim)
+	var bays := maxi(int(hx * 2.0 / 3.4), 1)
+	var bw := hx * 2.0 / bays
+	var dhaba := kind == "dhaba_hall"
+	var top := minf(h - 0.7, 3.1)
+	for q in bays:
+		var x := -hx + bw * (q + 0.5)
+		if dhaba:                                       # an open dining hall: dark inside, a low counter wall
+			k.kind = MeshKit.M_PLAIN
+			k.box(Vector3(x, (0.6 + top) * 0.5, hz + 0.005), Vector3(bw - 0.5, top - 0.6, 0.03), Color(0.13, 0.10, 0.08))
+			k.kind = MeshKit.M_PLASTER
+			if q % 3 != 1:
+				k.box(Vector3(x, 1.0, hz + 0.08), Vector3(bw - 0.5, 0.8, 0.14), trim.lightened(0.12))
+		else:
+			k.kind = MeshKit.M_SHUTTER
+			k.box(Vector3(x, (0.6 + top) * 0.5, hz + 0.02), Vector3(bw - 0.7, top - 0.6, 0.06), [Color("3f6f8f"), Color("7d8a86"), Color("8a4a34"), Color("4f7a5a")][(q + seed_) % 4])
+		k.kind = MeshKit.M_PLASTER
+		k.box(Vector3(-hx + bw * q, h * 0.5, hz + 0.06), Vector3(0.34, h, 0.14), wall.darkened(0.08))
+	k.box(Vector3(hx, h * 0.5, hz + 0.06), Vector3(0.34, h, 0.14), wall.darkened(0.08))
+	for sx: float in [-1.0, 1.0]:                       # side windows with sills
+		var count := maxi(int(hz * 2.0 / 3.5), 1)
+		for q in count:
+			var z := -hz + hz * 2.0 * (q + 0.5) / count
+			k.kind = MeshKit.M_WINDOW
+			k.box(Vector3(sx * (hx + 0.01), h * 0.52, z), Vector3(0.05, 1.15, 1.2), Color(0.16, 0.19, 0.20))
+			k.kind = MeshKit.M_CONCRETE
+			k.box(Vector3(sx * (hx + 0.12), h * 0.52 + 0.72, z), Vector3(0.30, 0.08, 1.6), Color(0.66, 0.64, 0.6))
+	var deep := 3.2 if dhaba else 1.7                 # the tin awning
+	k.kind = MeshKit.M_SHEET
+	var y0 := top + 0.32
+	var y1 := top - 0.10
+	k.quad(Vector3(-hx - 0.3, y0, hz), Vector3(hx + 0.3, y0, hz), Vector3(hx + 0.3, y1, hz + deep), Vector3(-hx - 0.3, y1, hz + deep), Vector3(0, 1, 0.12), Color("9aa3a2") if not dhaba else Color("a8563c"))
+	k.quad(Vector3(-hx - 0.3, y0 - 0.03, hz), Vector3(hx + 0.3, y0 - 0.03, hz), Vector3(hx + 0.3, y1 - 0.03, hz + deep), Vector3(-hx - 0.3, y1 - 0.03, hz + deep), Vector3(0, -1, -0.12), Color(0.42, 0.42, 0.42))
+	k.kind = MeshKit.M_STEEL
+	for q in bays + 1:
+		k.box(Vector3(-hx + bw * q, y1 * 0.5, hz + deep - 0.1), Vector3(0.09, y1, 0.09), Color("5a6468"))
+	k.kind = MeshKit.M_PLASTIC_TANK
+	k.lathe(Vector3(hx * 0.45, h + 0.1, -hz * 0.4), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.62, 0.0), Vector2(0.64, 0.5), Vector2(0.62, 1.05), Vector2(0.45, 1.25), Vector2(0.2, 1.3), Vector2(0.2, 1.4), Vector2(0.0, 1.4)]), 12, Color(0.07, 0.07, 0.08), 1)
+	k.shade_below(0.0, 1.4, 0.72)
+	return k
+
 static func footprint(cx: float, cz: float, hx: float, hz: float, a_en: float) -> Array:
 	var eu := Vector2(cos(a_en), -sin(a_en))
 	var ev := Vector2(-sin(a_en), -cos(a_en))
@@ -284,8 +361,8 @@ static func _buildings(map: RoadMap, key: Vector2i, soups: Dictionary, obbs: Arr
 			roof = Color(0.58, 0.25, 0.18)
 		var hx := float(half[0])
 		var hz := float(half[1])
-		box(s, footprint(float(c[0]), float(c[1]), hx, hz, a_en), y0, y0 + h + 0.4, wall, roof)
-		box(s, footprint(float(c[0]), float(c[1]), hx + 0.6, hz + 0.6, a_en), y0 + h + 0.4, y0 + h + 0.75, roof.darkened(0.15), roof.darkened(0.15))
+		var kit := roadside_building(hx, hz, h + 0.4, wall, roof, kind, bi)
+		s.add_kit(kit, Transform3D(Basis(Vector3.UP, a_en), Vector3(float(c[0]), y0, float(c[1]))))
 		var f := Vector2(cos(a_en), -sin(a_en))
 		obbs.append({"id": "bld|%s" % b["id"], "cx": float(c[0]), "cz": float(c[1]), "hx": hx, "hz": hz, "yaw": yaw_of(f), "y0": y0, "y1": y0 + h + 0.8})
 
@@ -314,7 +391,9 @@ static func _facility(map: RoadMap, key: Vector2i, soups: Dictionary) -> void:
 	var pt: Array = []
 	for p in ap:
 		pt.append(Vector3(float(p[0]), y + 0.03, float(p[1])))
-	s.quad(pt[0], pt[1], pt[2], pt[3], Vector3.UP, Color(0.56, 0.55, 0.52))
+	s.kind = MeshKit.M_CONCRETE
+	s.quad(pt[0], pt[1], pt[2], pt[3], Vector3.UP, Color(0.62, 0.59, 0.54))
+	s.kind = MeshKit.M_PLAIN
 	for bay in f["bays"]:
 		var poly: Array = bay["poly"]
 		var q: Array = []

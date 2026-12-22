@@ -4,7 +4,7 @@ config_version=5
 
 [application]
 config/name="Indo Truck Simulator"
-run/main_scene="res://yard.tscn"
+run/main_scene="res://road.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/use_custom_user_dir=true
 config/custom_user_dir_name="IndiaByTruckYard"
@@ -25,3 +25,29 @@ renderer/rendering_method.mobile="gl_compatibility"
 anti_aliasing/quality/msaa_3d=0
 environment/defaults/default_clear_color=Color(0.48, 0.75, 0.85, 1)
 
+[shader_globals]
+; Set by core/sky_rig.gd, read by shaders/sun.gdshaderinc.
+amb_up={
+"type": "vec3",
+"value": Vector3(0.36, 0.42, 0.58)
+}
+amb_down={
+"type": "vec3",
+"value": Vector3(0.3, 0.2, 0.15)
+}
+haze_rgb={
+"type": "vec3",
+"value": Vector3(0.7, 0.7, 0.65)
+}
+haze_d={
+"type": "vec4",
+"value": Vector4(60, 520, 1.5, 0)
+}
+sun_to={
+"type": "vec3",
+"value": Vector3(0.4, 0.8, 0.45)
+}
+sun_rgb={
+"type": "vec3",
+"value": Vector3(1.9, 1.75, 1.5)
+}

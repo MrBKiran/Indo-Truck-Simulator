@@ -16,9 +16,31 @@ func set_state(i: Dictionary, second: String) -> void:
 		line2 = second
 		queue_redraw()
 
+# The layout for the unit on the dashboard: a big arrow, the distance, the instruction, then the time and weather.
+func _draw_unit(w: float, h: float) -> void:
+	draw_rect(Rect2(0, 0, w, h), Color("10231f"))
+	draw_rect(Rect2(0, h - 58, w, 58), Color("0a1614"))
+	var c := Vector2(96, 104)
+	draw_circle(c, 78.0, Color("1d6a5b"))
+	_arrow(c, 58.0, String(info.get("turn", "none")), int(info.get("arrow", 0)))
+	var f := ThemeDB.fallback_font
+	var words := String(info.get("text", ""))
+	var far := ""
+	var at := words.rfind(" in ")
+	if at > 0:
+		far = words.substr(at + 4)
+		words = words.substr(0, at)
+	var col := ARROW if bool(info.get("ok", false)) else Color("ffb349")
+	draw_string(f, Vector2(194, 128), far, HORIZONTAL_ALIGNMENT_LEFT, w - 204, 72, col)
+	draw_string(f, Vector2(20, 226), words, HORIZONTAL_ALIGNMENT_LEFT, w - 36, 40, col)
+	draw_string(f, Vector2(20, h - 18), line2, HORIZONTAL_ALIGNMENT_LEFT, w - 36, 32, Color("a9d6cc"))
+
 func _draw() -> void:
 	var w := size.x
 	var h := size.y
+	if h > 200.0:
+		_draw_unit(w, h)
+		return
 	draw_rect(Rect2(0, 0, w, h), PANEL)
 	draw_rect(Rect2(0, 0, w, 2), EDGE)
 	var c := Vector2(h * 0.5, h * 0.5)

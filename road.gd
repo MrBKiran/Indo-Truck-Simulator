@@ -15,7 +15,9 @@ const Collision = preload("res://core/collision.gd")
 const Art = preload("res://art.gd")
 const CabHud = preload("res://cab_hud.gd")
 const CabInterior = preload("res://core/cab_interior.gd")
+const Mirrors = preload("res://core/mirrors.gd")
 const Horizon = preload("res://core/horizon.gd")
+const Look = preload("res://core/look.gd")
 const Controls = preload("res://core/controls.gd")
 const RoadRun = preload("res://core/road_run.gd")
 const RoadSites = preload("res://core/road_sites.gd")
@@ -74,6 +76,8 @@ var cab3d := {}                     # the 3D cab interior (core/cab_interior.gd)
 var horizon := {}                   # distant hills and clouds that follow the camera (core/horizon.gd)
 var rear_frame: Control
 var cab_dash: Control
+var mirrors = Mirrors.new()
+var wipe := 0.0                     # where the wipers are in their swing
 var controls: Label
 var info: Label
 var title_label: Label
@@ -126,7 +130,7 @@ var ground := {}
 var vis_pitch := 0.0
 var closed_note_cell := Vector2i(1 << 30, 1 << 30)
 var env: Environment
-var sky_mat: ProceduralSkyMaterial
+var sky_mat: ShaderMaterial
 var rig := SkyRig.new()
 var job: RoadRun                    # the delivery: orders, tolls, fuel, meals, the business clock and the books
 var sites: RoadSites                # depots, fuel station and toll gantries, streamed with the cells
@@ -190,43 +194,19 @@ func _ready() -> void:
 	cam.near = 0.10
 	cam.current = true
 	cab3d = CabInterior.build(cam)
+	mirrors.setup(self, truck, cab3d["mirrors"])
 	make_hud()
 	start_job()
 	refresh(0.0)
 
 func _environment() -> void:
-	sun = DirectionalLight3D.new()
-	add_child(sun)
-	sun.rotation_degrees = Vector3(-52, -38, 0)
-	sun.light_energy = 1.05
-	sun.light_color = Color("fff1d8")
-	sun.shadow_enabled = false
-	var we := WorldEnvironment.new()
-	env = Environment.new()
-	# A sky gradient (deeper blue overhead, pale haze at the horizon) with the sun disc in the light's direction.
-	var sky := Sky.new()
-	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("4b8cc8")
-	sky_mat.sky_horizon_color = Color("d6e5e3")
-	sky_mat.ground_horizon_color = Color("c9dde0")
-	sky_mat.ground_bottom_color = Color("a8b8b0")
-	sky_mat.sky_curve = 0.14
-	sky.sky_material = sky_mat
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.fog_sky_affect = 0.0
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("fff4e4")
-	env.ambient_light_energy = 0.62
-	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = Color("c9dde0")
-	env.fog_depth_begin = 220.0
-	env.fog_depth_end = 520.0
-	env.fog_depth_curve = 1.4
-	we.environment = env
-	add_child(we)
-	horizon = Horizon.build(self)
+	var light := SkyRig.make_scene_light(self)
+	sun = light[0]
+	env = light[1]
+	sky_mat = light[2]
+	Look.set_region(Look.region_for_map("nh48_sira"))
+	Look.apply_quality(Look.quality, sun, get_viewport())
+	horizon = Horizon.build(self, Look.region())
 	rig.setup(self, sun, env, sky_mat, horizon)
 
 # ---------------------------------------------------------------- the delivery
@@ -328,12 +308,7 @@ func make_hud() -> void:
 	overlay.add_child(dashboard)
 	dashboard.size = overlay.size
 	dashboard.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var frame := CabHud.new()
-	frame.layer = "frame"
-	dashboard.add_child(frame)
-	cab_dash = CabHud.new()
-	cab_dash.layer = "dash"
-	dashboard.add_child(cab_dash)
+	cab_dash = cab3d.get("panel")                     # the gauges are part of the 3D cab
 	rear_frame = CabHud.new()
 	rear_frame.layer = "rear"
 	overlay.add_child(rear_frame)
@@ -470,6 +445,12 @@ func act(action: String) -> void:
 			traffic.set_density(DENSITIES[i])
 			traffic.clear_zone(veh.pos, 60.0)
 			show_note("Traffic: %s" % DENSITIES[i])
+		"region":
+			show_region(Look.next_region())
+		"quality":
+			Look.apply_quality((Look.quality + 1) % Look.QUALITY.size(), sun, get_viewport())
+			stream.field.dirty = true
+			show_note("Graphics: %s" % String(Look.q()["name"]))
 		"save":
 			save_run(save_path, true)
 		"load":
@@ -506,6 +487,15 @@ func act(action: String) -> void:
 			else:
 				stream.unload_all()
 				get_tree().quit()
+
+# Dresses the land as another region of India: soil, plants, hills and haze. The road stays the Sira pilot.
+func show_region(id: String) -> void:
+	stream.unload_all()
+	stream.set_region(id)
+	Horizon.reshape(horizon, stream.region)
+	stream.load_now(veh.pos, 1)
+	var home := Look.region_for_map("nh48_sira") == id
+	show_note("%s    /    %s soil%s" % [String(stream.region["name"]), String(stream.region["soil_group"]), "" if home else "    /    preview on the Sira road"])
 
 # ---------------------------------------------------------------- saving
 # K saves the road run (the truck, the order, the books and the clock) in versioned, checksummed, recoverable files;
@@ -830,9 +820,9 @@ func refresh(dt: float) -> void:
 	art.set_pose(veh.pitch, veh.roll, veh.sag)
 	var which := bench_view if running else view
 	var rear_now := rear and not running
-	truck.visible = which != 1 and not rear_now
 	dashboard.visible = which == 1 and not rear_now
 	cab3d["root"].visible = which == 1 and not rear_now
+	mirrors.update(cam, which == 1 and not rear_now, which == 1 or rear_now)
 	CabInterior.set_wheel(cab3d["wheel"], veh.wheel / veh.spec.lock_rad)
 	rear_frame.visible = rear_now
 	var v := veh.speed
@@ -862,6 +852,7 @@ func refresh(dt: float) -> void:
 				cam.look_at(focus, Vector3.FORWARD)
 				cam.fov = 52.0
 	Horizon.follow(horizon, cam.position, gy, dt)
+	stream.field.update(Vector2(cam.position.x, cam.position.z))
 	var minutes := float(BENCH_SCENES[bench_scene]["minutes"]) if running else job.clock.minutes
 	sky = rig.apply(minutes, int(job.cfg.get("start_day_of_year", 43)), wx, cam.position)
 	rig.follow(focus, veh.yaw, vis_pitch)
@@ -885,8 +876,18 @@ func refresh(dt: float) -> void:
 	status.text = "Heading %s %03d    Grade %+.1f %%    Height %d m    %s" % [compass(bearing), roundi(bearing), tan(float(ground["grade"])) * 100.0, roundi(gy),
 		("Game speed %d km/h" % limit) if limit > 0 else "Off the road"]
 	loadline.text = job.order_text()
-	gps_card.visible = not running
-	gps_card.set_state(gps_info, "%s    %s %d C" % [DayNight.clock_text(job.clock.minutes), String(wx["state"]), roundi(float(wx["temp_c"]))])
+	gps_card.visible = not running and not in_cab               # in the cab the GPS is the unit on the dashboard
+	var trip := "%s    %s %d C" % [DayNight.clock_text(job.clock.minutes), String(wx["state"]), roundi(float(wx["temp_c"]))]
+	gps_card.set_state(gps_info, trip)
+	if in_cab:
+		(cab3d["gps"] as GpsCard).set_state(gps_info, trip)
+		CabInterior.tick(cab3d)
+		var raining := float(wx.get("rain", 0.0)) > 0.03
+		if raining or wipe > 0.0:
+			wipe += dt * 0.75
+			if wipe >= 1.0:
+				wipe = fposmod(wipe, 1.0) if raining else 0.0
+			CabInterior.set_wipers(cab3d, wipe)
 	prompt_label.text = "" if running else prompt_text()
 	if running:
 		guide.text = ""

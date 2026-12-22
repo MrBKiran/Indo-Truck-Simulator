@@ -1,7 +1,8 @@
 extends RefCounted
-# The truck model: an original, unbranded, Indian-style cab-over-engine rigid truck with an open body, built from a
-# few vertex-coloured meshes (see mesh_kit.gd): painted parts, glass and lamps. About four thousand triangles in
-# eight draw calls. No logos and no real manufacturer's design.
+# The truck model: an original, unbranded, Indian-style cab-over-engine rigid truck with a high painted goods body. The cab
+# is a curved shell: cab_point() gives the place and direction of any point on it, and every panel, window, seam and band is
+# a patch of that shell, so they all follow its curves. One draw call for the truck, one per wheel, one for the load
+# (materials by vertex, see mesh_kit.gd and shaders/solid.gdshader). No logos and no real manufacturer's design.
 #
 # Truck space: forward is -z, up is +y, wheels rest on y = 0, the truck is 9 m long and 2.5 m wide.
 # Caller: art.gd make_truck(), for the yard and the road scene. build() returns:
@@ -12,281 +13,485 @@ extends RefCounted
 #   "freight" the tarpaulin load, shown only while cargo is on board
 
 const MeshKit = preload("res://core/mesh_kit.gd")
+const Look = preload("res://core/look.gd")
 
-const PAINT := Color("d4572b")          # cab
-const PAINT_DK := Color("9f3b1d")
-const CREAM := Color("f2e3bd")
-const BLACK := Color("23292e")
-const STEEL := Color("8e979e")
-const CHROME := Color("c7ced3")
-const AMBER := Color("ffb42a")
-const RED := Color("d6261e")
-const LAMP_WHITE := Color("fff2cc")
-const GLASS := Color("1c3d4a")
-const GLASS_LT := Color("86adbb")
-const TEAL := Color("1f6f78")           # body boards
-const TEAL_DK := Color("16525a")
-const WOOD_A := Color("8d5d38")
-const WOOD_B := Color("7c4f2e")
-const PLATE := Color("f3b82c")
-const TYRE_A := Color("1a1d1f")
-const TYRE_B := Color("26292c")
-const TYRE_SIDE := Color("14171a")
-const RIM_A := Color("aeb5ba")
-const RIM_B := Color("8c949a")
-const HUB := Color("3a4147")
-const TARP := Color("2d5f86")
-const ROPE := Color("d8cfae")
+const PAINT := Color("c4571c")          # cab: marigold orange
+const PAINT_DK := Color("7c2f12")
+const CREAM := Color("e6d9b4")
+const BLACK := Color("1d2023")
+const STEEL := Color("7f878c")
+const CHROME := Color("d4d8da")
+const AMBER := Color("f59a16")
+const RED := Color("b81a14")
+const LAMP_WHITE := Color("f4ecd2")
+const GLASS := Color("20282b")
+const BLUE := Color("17506b")            # body boards
+const BLUE_DK := Color("0f3446")
+const YELLOW := Color("e2a51c")
+const GREEN := Color("2c7a44")
+const PINK := Color("c23a63")
+const WOOD := Color("9a7650")
+const PLATE := Color("e8b21e")
+const TYRE := Color("26272a")
+const RIM := Color("a9aeb1")
+const TARP := Color("3f5f56")
+const ROPE := Color("c9b98c")
 
-const CAB_X := 1.2
-const CAB_Z0 := -4.5
-const CAB_Y0 := 1.12
+const HW := 1.2                          # half the cab's width
+const ZF := -4.5                         # its front face
+const ZB := -2.12                        # its back
+const Y0 := 1.02
+const Y1 := 3.52
+const ROOF_R := 0.26
+const CORNER_R := 0.27
 const TYRE_R := 0.51
+const BED_Z0 := -1.82
+const BED_Z1 := 4.46
 
 static func build(parent: Node3D) -> Dictionary:
 	var root := Node3D.new()
 	parent.add_child(root)
 	var body := Node3D.new()
 	root.add_child(body)
-	var paint := MeshKit.new()
-	var glass := MeshKit.new()
-	var lamps := MeshKit.new()
-	_chassis(paint)
-	_cab(paint, glass, lamps)
-	_bed(paint)
-	_rear(paint, lamps)
-	body.add_child(_instance(paint, MeshKit.material(0.8)))
-	body.add_child(_instance(glass, _glass_material()))
-	body.add_child(_instance(lamps, _lamp_material()))
+	var k := MeshKit.new()
+	_chassis(k)
+	_cab(k)
+	_bed(k)
+	_rear(k)
+	k.shade_below(0.3, 1.5, 0.62)
+	body.add_child(_instance(k))
 	_labels(body)
 	var wheels: Array = []
-	for s in [-1.0, 1.0]:
-		for z in [-2.6, 2.4]:
+	for s: float in [-1.0, 1.0]:
+		for z: float in [-2.6, 2.4]:
 			var hub := Node3D.new()
 			root.add_child(hub)
 			hub.position = Vector3(s * 1.01, TYRE_R, z)
-			hub.add_child(_instance(wheel_kit(s, z > 0.0), MeshKit.material(0.9)))
+			hub.add_child(_instance(wheel_kit(s, z > 0.0)))
 			wheels.append(hub)
 	var freight := Node3D.new()
 	body.add_child(freight)
 	var tarp := MeshKit.new()
 	_tarp(tarp)
-	freight.add_child(_instance(tarp, MeshKit.material(0.95)))
+	freight.add_child(_instance(tarp))
 	return {"root": root, "body": body, "wheels": wheels, "freight": freight}
 
-static func _instance(kit: MeshKit, mat: Material) -> MeshInstance3D:
+static func _instance(kit: MeshKit) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = kit.to_mesh(mat)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.mesh = kit.to_mesh(Look.solid())
 	return mi
 
-static func _glass_material() -> StandardMaterial3D:
-	var m := MeshKit.material(0.12)
-	m.metallic_specular = 0.9
-	return m
+# ---------------------------------------------------------------- the cab's curved shell
+# u runs round the cab from the middle of the front (0) to the right (+) and left (-), in metres along the surface.
+# off lifts the point off the surface. Returns [position, normal].
+static func cab_point(u: float, y: float, off := 0.0) -> Array:
+	var t := clampf((y - (Y1 - ROOF_R)) / ROOF_R, 0.0, 1.0)
+	var inset := ROOF_R * (1.0 - sqrt(maxf(1.0 - t * t, 0.0)))
+	var rake := 0.20 * smoothstep(0.0, 1.0, (y - 2.0) / 1.5) - 0.03 * sin(clampf((y - Y0) / 1.1, 0.0, 1.0) * PI)
+	var hw := HW - inset
+	var zf := ZF + rake + inset
+	var r := maxf(CORNER_R - inset * 0.6, 0.06)
+	var flat := hw - r
+	var s := signf(u)
+	var a := absf(u)
+	var lift := 0.12 * clampf((y - 2.0) * 2.0, 0.0, 1.0) * (1.0 - t) + t * 1.4
+	var p: Vector3
+	var n: Vector3
+	if a <= flat:
+		p = Vector3(u, y, zf + 0.035 * pow(a / flat, 2.0))         # the front is bowed a little
+		n = Vector3(u * 0.05, lift, -1.0)
+	elif a <= flat + r * PI * 0.5:
+		var ang := (a - flat) / r
+		p = Vector3(s * (flat + r * sin(ang)), y, zf + 0.035 + r * (1.0 - cos(ang)))
+		n = Vector3(s * sin(ang), lift, -cos(ang))
+	else:
+		p = Vector3(s * hw, y, zf + 0.035 + r + (a - flat - r * PI * 0.5))
+		n = Vector3(s, t * 1.4, 0.0)
+	p.z = minf(p.z, ZB)                                            # the raked roof must not reach over the back wall
+	n = n.normalized()
+	return [p + n * off, n]
 
-static func _lamp_material() -> StandardMaterial3D:
-	var m := MeshKit.material(0.5)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	return m
+# The u of a point on the side of the cab at depth z.
+static func side_u(z: float, y: float) -> float:
+	var p: Vector3 = cab_point(3.0, y)[0]
+	return 3.0 + (z - p.z)
 
-# A thin flat strip from a to b, facing `out`: wipers, rope, lettering lines.
-static func _line(k: MeshKit, a: Vector3, b: Vector3, width: float, out: Vector3, col: Color) -> void:
-	var side := (b - a).cross(out).normalized() * (width * 0.5)
-	k.quad(a + side, b + side, b - side, a - side, out, col)
+# A patch of the shell between two u and two y values.
+static func patch(k: MeshKit, u0: float, u1: float, y0: float, y1: float, off: float, nu: int, ny: int, col: Color) -> void:
+	for i in nu:
+		for j in ny:
+			var a := cab_point(lerpf(u0, u1, float(i) / nu), lerpf(y0, y1, float(j) / ny), off)
+			var b := cab_point(lerpf(u0, u1, float(i + 1) / nu), lerpf(y0, y1, float(j) / ny), off)
+			var c := cab_point(lerpf(u0, u1, float(i + 1) / nu), lerpf(y0, y1, float(j + 1) / ny), off)
+			var d := cab_point(lerpf(u0, u1, float(i) / nu), lerpf(y0, y1, float(j + 1) / ny), off)
+			k.smooth_quad(a[0], b[0], c[0], d[0], a[1], b[1], c[1], d[1], col)
 
-# The z of the cab's front face at height y: upright below y = 2.15, raked back above it.
-static func _front_z(y: float) -> float:
-	if y <= 2.15:
-		return CAB_Z0
-	return CAB_Z0 + (y - 2.15) / (3.40 - 2.15) * 0.20
+# Four thin strips round a patch: seams and rubber seals.
+static func frame(k: MeshKit, u0: float, u1: float, y0: float, y1: float, w: float, off: float, nu: int, col: Color) -> void:
+	patch(k, u0 - w, u1 + w, y0 - w, y0, off, nu, 1, col)
+	patch(k, u0 - w, u1 + w, y1, y1 + w, off, nu, 1, col)
+	patch(k, u0 - w, u0, y0, y1, off, 1, 3, col)
+	patch(k, u1, u1 + w, y0, y1, off, 1, 3, col)
 
-# A point on the cab front, `off` metres in front of the face.
-static func _fp(x: float, y: float, off: float) -> Vector3:
-	return Vector3(x, y, _front_z(y) - off)
+static func _cab(k: MeshKit) -> void:
+	k.kind = MeshKit.M_PAINT
+	# the painted shell: front, corners, sides, then the back wall and the roof
+	var us: Array[float] = [-3.42, -2.6, -1.9, -1.36, -1.22, -1.08, -0.93, -0.5, 0.0, 0.5, 0.93, 1.08, 1.22, 1.36, 1.9, 2.6, 3.42]
+	var ys: Array[float] = [Y0, 1.3, 1.7, 2.1, 2.5, 2.9, 3.26, 3.36, 3.44, 3.49, Y1 - 0.001]
+	for i in us.size() - 1:
+		for j in ys.size() - 1:
+			patch(k, us[i], us[i + 1], ys[j], ys[j + 1], 0.0, 1, 1, PAINT if j > 0 else PAINT_DK)
+	k.quad(Vector3(-0.94, Y1, -4.02), Vector3(0.94, Y1, -4.02), Vector3(0.94, Y1, ZB), Vector3(-0.94, Y1, ZB), Vector3.UP, PAINT)
+	k.quad(Vector3(-HW, Y0, ZB), Vector3(HW, Y0, ZB), Vector3(HW, 3.26, ZB), Vector3(-HW, 3.26, ZB), Vector3.BACK, PAINT)
+	k.quad(Vector3(-HW, 3.26, ZB), Vector3(HW, 3.26, ZB), Vector3(0.94, Y1, ZB), Vector3(-0.94, Y1, ZB), Vector3.BACK, PAINT)
+	# a cream band with thin yellow lines round the waist
+	patch(k, -3.38, 3.38, 1.98, 2.12, 0.014, 44, 2, CREAM)
+	patch(k, -3.38, 3.38, 2.13, 2.15, 0.014, 44, 1, YELLOW)
+	patch(k, -3.38, 3.38, 1.95, 1.97, 0.014, 44, 1, YELLOW)
+	# windscreen wrapped into the corners, in a black seal; a dark shade band at its top
+	k.kind = MeshKit.M_RUBBER
+	patch(k, -1.13, 1.13, 2.20, 3.21, 0.006, 14, 4, BLACK)
+	k.kind = MeshKit.M_GLASS
+	patch(k, -1.08, 1.08, 2.25, 3.16, 0.012, 14, 4, GLASS)
+	k.kind = MeshKit.M_PLAIN
+	patch(k, -1.06, 1.06, 3.00, 3.15, 0.014, 14, 1, Color("0e1113"))
+	for x: float in [-0.95, -0.02]:                                     # wipers
+		var foot: Vector3 = cab_point(x + 0.05, 2.22, 0.03)[0]
+		var tip: Vector3 = cab_point(x + 0.62, 2.80, 0.03)[0]
+		k.tube(PackedVector3Array([foot, tip]), 0.011, 4, BLACK)
+		k.tube(PackedVector3Array([cab_point(x + 0.42, 2.42, 0.022)[0], cab_point(x + 0.80, 3.0, 0.022)[0]]), 0.009, 4, BLACK)
+	# grille: a dark opening with chrome slats and frame
+	k.kind = MeshKit.M_PLAIN
+	patch(k, -0.70, 0.70, 1.30, 1.90, 0.022, 12, 6, Color("121416"))
+	k.kind = MeshKit.M_CHROME
+	for j in 6:
+		var y := 1.36 + j * 0.096
+		var face: Vector3 = cab_point(0.0, y)[0]
+		k.bevel_box(Vector3(0, y, face.z - 0.035), Vector3(1.36, 0.036, 0.035), 0.012, CHROME)
+	frame(k, -0.70, 0.70, 1.30, 1.90, 0.035, 0.03, 6, CHROME)
+	# visor over the windscreen with marker lamps, and a board above it
+	k.kind = MeshKit.M_PAINT
+	k.bevel_box(Vector3(0, 3.27, -4.47), Vector3(2.28, 0.07, 0.36), 0.03, PAINT_DK)
+	k.bevel_box(Vector3(0, 3.60, -4.02), Vector3(1.72, 0.26, 0.07), 0.02, BLUE)
+	k.kind = MeshKit.M_CHROME
+	k.bevel_box(Vector3(0, 3.60, -3.99), Vector3(1.80, 0.32, 0.05), 0.015, CHROME)
+	k.kind = MeshKit.M_LAMP
+	for x: float in [-0.98, -0.5, 0.0, 0.5, 0.98]:
+		k.bevel_box(Vector3(x, 3.325, -4.55), Vector3(0.11, 0.05, 0.07), 0.018, AMBER)
+	# bumper: a deep painted steel one with chrome corners, fog lamps, plate and tassels
+	k.kind = MeshKit.M_PAINT
+	k.bevel_box(Vector3(0, 0.80, -4.60), Vector3(2.46, 0.40, 0.20), 0.06, CREAM)
+	k.kind = MeshKit.M_PLAIN
+	k.bevel_box(Vector3(0, 1.03, -4.46), Vector3(2.30, 0.10, 0.18), 0.02, BLACK)
+	for q in 7:                                                          # red and white chevrons along the bumper's foot
+		k.quad(Vector3(-1.12 + q * 0.32, 0.655, -4.703), Vector3(-0.96 + q * 0.32, 0.655, -4.703), Vector3(-0.90 + q * 0.32, 0.72, -4.703), Vector3(-1.06 + q * 0.32, 0.72, -4.703), Vector3.FORWARD, RED)
+	k.quad(Vector3(-0.28, 0.76, -4.705), Vector3(0.28, 0.76, -4.705), Vector3(0.28, 0.90, -4.705), Vector3(-0.28, 0.90, -4.705), Vector3.FORWARD, PLATE)
+	for s: float in [-1.0, 1.0]:
+		# headlamp: a dark pod, a chrome bowl, the lens
+		var lamp_at: Vector3 = cab_point(s * 0.93, 1.58)[0]
+		var z := lamp_at.z
+		k.kind = MeshKit.M_PLAIN
+		k.bevel_box(Vector3(s * 0.94, 1.58, z - 0.01), Vector3(0.40, 0.40, 0.14), 0.05, BLACK)
+		k.kind = MeshKit.M_CHROME
+		k.lathe(Vector3(s * 0.94, 1.60, z - 0.075), PackedVector2Array([Vector2(0.165, 0.02), Vector2(0.165, -0.02), Vector2(0.14, -0.03), Vector2(0.125, -0.012)]), 18, CHROME, 2)
+		k.kind = MeshKit.M_LAMP
+		k.lathe(Vector3(s * 0.94, 1.60, z - 0.075), PackedVector2Array([Vector2(0.128, -0.008), Vector2(0.10, -0.03), Vector2(0.05, -0.042), Vector2(0.0, -0.045)]), 16, LAMP_WHITE, 2)
+		patch(k, s * 1.12, s * 1.30, 1.42, 1.74, 0.018, 3, 1, AMBER)
+		k.lathe(Vector3(s * 0.72, 0.80, -4.70), PackedVector2Array([Vector2(0.075, 0.0), Vector2(0.06, -0.02), Vector2(0.0, -0.028)]), 12, LAMP_WHITE, 2)
+		# door: seam, window with seal, lower mould, handle, step and grab rail
+		var u0 := s * side_u(-4.02, 2.0)
+		var u1 := s * side_u(-2.92, 2.0)
+		k.kind = MeshKit.M_PLAIN
+		var ua := minf(u0, u1)
+		var ub := maxf(u0, u1)
+		frame(k, ua, ub, 1.14, 3.20, 0.012, 0.003, 1, Color("3a1a0c"))
+		k.kind = MeshKit.M_RUBBER
+		patch(k, ua + 0.06, ub - 0.06, 2.30, 3.14, 0.005, 2, 3, BLACK)
+		k.kind = MeshKit.M_GLASS
+		patch(k, ua + 0.10, ub - 0.10, 2.34, 3.10, 0.010, 2, 3, GLASS)
+		k.kind = MeshKit.M_CHROME
+		k.bevel_box(Vector3(s * (HW + 0.03), 1.86, -3.08), Vector3(0.05, 0.04, 0.18), 0.014, CHROME)
+		k.tube(PackedVector3Array([Vector3(s * 1.21, 1.35, -2.78), Vector3(s * 1.27, 1.40, -2.78), Vector3(s * 1.27, 2.70, -2.78), Vector3(s * 1.21, 2.75, -2.78)]), 0.016, 5, CHROME)
+		k.kind = MeshKit.M_STEEL
+		for y: float in [0.86, 0.50]:
+			k.bevel_box(Vector3(s * 1.10, y, -3.62), Vector3(0.28, 0.05, 0.56), 0.015, Color("4b5256"))
+		k.box(Vector3(s * 0.98, 0.72, -3.40), Vector3(0.04, 0.60, 0.06), BLACK)
+		k.box(Vector3(s * 0.98, 0.72, -3.84), Vector3(0.04, 0.60, 0.06), BLACK)
+		# wing mirrors on a tube frame: a tall main glass and a small wide-angle one
+		k.kind = MeshKit.M_PLAIN
+		k.tube(PackedVector3Array([Vector3(s * 1.15, 3.16, -4.12), Vector3(s * 1.60, 3.20, -4.18), Vector3(s * 1.62, 2.28, -4.18), Vector3(s * 1.18, 2.24, -4.12)]), 0.016, 5, BLACK)
+		k.bevel_box(Vector3(s * 1.62, 2.86, -4.16), Vector3(0.24, 0.50, 0.09), 0.035, BLACK)
+		k.bevel_box(Vector3(s * 1.62, 2.44, -4.16), Vector3(0.24, 0.24, 0.09), 0.035, BLACK)
+		k.kind = MeshKit.M_CHROME
+		k.quad(Vector3(s * 1.62 - 0.10, 2.64, -4.112), Vector3(s * 1.62 + 0.10, 2.64, -4.112), Vector3(s * 1.62 + 0.10, 3.08, -4.112), Vector3(s * 1.62 - 0.10, 3.08, -4.112), Vector3.BACK, Color("9fb0b8"))
+		k.quad(Vector3(s * 1.62 - 0.10, 2.35, -4.112), Vector3(s * 1.62 + 0.10, 2.35, -4.112), Vector3(s * 1.62 + 0.10, 2.53, -4.112), Vector3(s * 1.62 - 0.10, 2.53, -4.112), Vector3.BACK, Color("9fb0b8"))
+		# black tassels hung from the bumper ends, against the evil eye
+		k.kind = MeshKit.M_RUBBER
+		k.lathe(Vector3(s * 1.12, 0.38, -4.66), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.05, 0.0), Vector2(0.035, 0.18), Vector2(0.015, 0.24), Vector2(0.0, 0.25)]), 7, Color("141414"), 1)
+	# roof: a ladder rack, two air horns
+	k.kind = MeshKit.M_STEEL
+	for x: float in [-0.75, 0.75]:
+		k.tube(PackedVector3Array([Vector3(x, 3.50, -3.80), Vector3(x, 3.66, -3.72), Vector3(x, 3.66, -2.30), Vector3(x, 3.50, -2.22)]), 0.018, 5, STEEL)
+	for z: float in [-3.4, -2.9, -2.4]:
+		k.tube(PackedVector3Array([Vector3(-0.75, 3.66, z), Vector3(0.75, 3.66, z)]), 0.015, 4, STEEL)
+	k.kind = MeshKit.M_CHROME
+	for x: float in [-0.30, -0.12]:
+		k.lathe(Vector3(x, 3.60, -3.45), PackedVector2Array([Vector2(0.018, 0.5), Vector2(0.018, 0.1), Vector2(0.03, 0.0), Vector2(0.06, -0.08)]), 8, CHROME, 2)
 
 # ---------------------------------------------------------------- chassis and running gear
 static func _chassis(k: MeshKit) -> void:
-	for s in [-1.0, 1.0]:
-		k.box(Vector3(s * 0.45, 0.88, 0.2), Vector3(0.12, 0.28, 8.2), BLACK)                  # frame rails
-		k.box(Vector3(s * 0.62, 0.72, -2.6), Vector3(0.11, 0.07, 1.0), STEEL)                 # front leaf springs
-		k.box(Vector3(s * 0.62, 0.72, 2.4), Vector3(0.11, 0.09, 1.3), STEEL)                  # rear leaf springs
-	for z in [-3.7, -1.9, -0.2, 1.4, 3.2]:
-		k.box(Vector3(0, 0.9, z), Vector3(0.9, 0.12, 0.14), BLACK)                            # cross members
-	k.cylinder(Vector3(0, TYRE_R, -2.6), 0.07, 2.0, 8, BLACK, 0)                              # front axle
-	k.cylinder(Vector3(0, TYRE_R, 2.4), 0.07, 2.0, 8, BLACK, 0)                               # rear axle
-	k.blob(Vector3(0, 0.5, 2.4), Vector3(0.26, 0.22, 0.26), 10, 5, Color("2c3338"))         # differential
-	k.cylinder(Vector3(0, 0.62, 0.7), 0.05, 3.2, 6, BLACK, 2)                                 # propeller shaft
-	k.cylinder(Vector3(0.82, 0.68, -0.3), 0.27, 1.1, 12, STEEL, 2)                            # fuel tank
-	k.box(Vector3(-0.82, 0.7, -0.3), Vector3(0.36, 0.28, 0.7), BLACK)                         # battery box
-	k.cylinder(Vector3(-0.62, 0.6, 1.0), 0.14, 0.9, 10, Color("6d767c"), 2)                   # silencer
-	# front wheel arches, rear mudguards
-	for s in [-1.0, 1.0]:
-		k.arc_band(-2.6, TYRE_R, 0.56, 0.62, s * 0.84, s * 1.24, 10.0, 170.0, 10, BLACK)
-		k.arc_band(2.4, TYRE_R, 0.56, 0.62, s * 0.76, s * 1.30, 8.0, 172.0, 10, BLACK)
+	k.kind = MeshKit.M_STEEL
+	for s: float in [-1.0, 1.0]:
+		k.box(Vector3(s * 0.45, 0.88, 0.2), Vector3(0.10, 0.26, 8.3), BLACK)                      # frame rails
+		for z: float in [-2.6, 2.4]:                                                                 # leaf springs
+			for q in 4:
+				k.box(Vector3(s * 0.62, 0.62 + q * 0.035, z), Vector3(0.09, 0.025, 1.25 - q * 0.24), Color("3b4043"))
+	for z: float in [-3.7, -1.9, -0.2, 1.4, 3.2]:
+		k.box(Vector3(0, 0.9, z), Vector3(0.9, 0.12, 0.14), BLACK)
+	k.cylinder(Vector3(0, TYRE_R, -2.6), 0.07, 1.8, 8, BLACK, 0)
+	k.cylinder(Vector3(0, TYRE_R, 2.4), 0.09, 1.8, 8, BLACK, 0)
+	k.lathe(Vector3(0, 0.51, 2.4), PackedVector2Array([Vector2(0.0, -0.25), Vector2(0.16, -0.2), Vector2(0.24, 0.0), Vector2(0.16, 0.2), Vector2(0.0, 0.25)]), 12, Color("2c3134"), 2)
+	k.cylinder(Vector3(0, 0.66, 0.7), 0.05, 3.2, 8, Color("33383b"), 2)
+	# fuel tank with straps on the right, battery box and toolbox on the left, exhaust
+	k.lathe(Vector3(0.86, 0.70, -0.95), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.25, 0.0), Vector2(0.28, 0.03), Vector2(0.28, 1.25), Vector2(0.25, 1.28), Vector2(0.0, 1.28)]), 18, Color("8d9498"), 2)
+	for z: float in [-0.65, -0.05]:
+		k.lathe(Vector3(0.86, 0.70, z), PackedVector2Array([Vector2(0.29, 0.0), Vector2(0.29, 0.05)]), 18, BLACK, 2)
+	k.bevel_box(Vector3(-0.86, 0.72, -0.75), Vector3(0.48, 0.42, 0.62), 0.03, Color("33393c"))
+	k.bevel_box(Vector3(-0.86, 0.72, 0.15), Vector3(0.48, 0.40, 0.85), 0.03, YELLOW)
+	k.lathe(Vector3(-0.30, 0.55, 0.3), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.12, 0.02), Vector2(0.13, 0.1), Vector2(0.13, 0.8), Vector2(0.12, 0.88), Vector2(0.0, 0.9)]), 12, Color("5b5148"), 2)
+	# side guards between the wheels
+	for s: float in [-1.0, 1.0]:
+		for y: float in [0.62, 0.86]:
+			k.bevel_box(Vector3(s * 1.18, y, 0.55), Vector3(0.04, 0.09, 2.3), 0.012, Color("9ba1a4"))
+	# wheel arches and mudguards
+	k.kind = MeshKit.M_RUBBER
+	for s: float in [-1.0, 1.0]:
+		k.arc_band(-2.6, TYRE_R, 0.57, 0.60, minf(s * 0.82, s * 1.23), maxf(s * 0.82, s * 1.23), 8.0, 172.0, 14, BLACK)
+		k.arc_band(2.4, TYRE_R, 0.57, 0.60, minf(s * 0.72, s * 1.24), maxf(s * 0.72, s * 1.24), 8.0, 172.0, 14, BLACK)
 
-# ---------------------------------------------------------------- cab
-static func _cab(p: MeshKit, g: MeshKit, l: MeshKit) -> void:
-	var prof := PackedVector2Array([Vector2(-4.50, 1.12), Vector2(-4.50, 2.15), Vector2(-4.30, 3.40), Vector2(-4.15, 3.55), Vector2(-2.40, 3.55), Vector2(-2.10, 3.38), Vector2(-2.10, 1.12)])
-	p.prism_zy(prof, -CAB_X, CAB_X, PAINT)
-	var zf := CAB_Z0 - 0.008
-	# lower front band, grille, bumper
-	p.quad(Vector3(-CAB_X, 1.12, zf), Vector3(CAB_X, 1.12, zf), Vector3(CAB_X, 1.3, zf), Vector3(-CAB_X, 1.3, zf), Vector3.FORWARD, PAINT_DK)
-	p.quad(Vector3(-0.74, 1.3, zf - 0.004), Vector3(0.74, 1.3, zf - 0.004), Vector3(0.74, 2.04, zf - 0.004), Vector3(-0.74, 2.04, zf - 0.004), Vector3.FORWARD, BLACK)
-	for j in 6:
-		p.box(Vector3(0, 1.4 + j * 0.105, CAB_Z0 - 0.025), Vector3(1.32, 0.04, 0.03), STEEL)
-	p.box(Vector3(0, 1.05, CAB_Z0 - 0.04), Vector3(2.3, 0.14, 0.1), BLACK)                    # chassis front cross member
-	p.box(Vector3(0, 0.8, -4.55), Vector3(2.44, 0.34, 0.16), BLACK)                           # bumper
-	p.box(Vector3(0, 0.985, -4.55), Vector3(2.4, 0.03, 0.15), CHROME)
-	p.quad(Vector3(-0.27, 0.73, -4.634), Vector3(0.27, 0.73, -4.634), Vector3(0.27, 0.87, -4.634), Vector3(-0.27, 0.87, -4.634), Vector3.FORWARD, PLATE)
-	for s in [-1.0, 1.0]:
-		# headlamp: housing, chrome bezel, bulb; amber indicator; fog lamp on the bumper
-		p.box(Vector3(s * 0.98, 1.6, CAB_Z0 - 0.05), Vector3(0.36, 0.38, 0.1), BLACK)
-		p.cylinder(Vector3(s * 0.98, 1.6, -4.565), 0.155, 0.04, 14, CHROME, 2)
-		l.cylinder(Vector3(s * 0.98, 1.6, -4.59), 0.118, 0.03, 14, LAMP_WHITE, 2)
-		l.box(Vector3(s * 0.98, 1.34, -4.55), Vector3(0.26, 0.09, 0.03), AMBER)
-		l.cylinder(Vector3(s * 0.8, 0.8, -4.635), 0.06, 0.03, 10, LAMP_WHITE, 2)
-	# windscreen: rubber surround, two panes, centre pillar, wipers
-	var y0 := 2.26
-	var y1 := 3.3
-	var nrm := Vector3(0, 0.2, -1.25)
-	p.quad(_fp(-1.14, y0 - 0.04, 0.006), _fp(1.14, y0 - 0.04, 0.006), _fp(1.14, y1 + 0.04, 0.006), _fp(-1.14, y1 + 0.04, 0.006), nrm, BLACK)
-	g.quad(_fp(-1.1, y0, 0.012), _fp(1.1, y0, 0.012), _fp(1.1, y1, 0.012), _fp(-1.1, y1, 0.012), nrm, GLASS)
-	p.quad(_fp(-0.03, y0, 0.018), _fp(0.03, y0, 0.018), _fp(0.03, y1, 0.018), _fp(-0.03, y1, 0.018), nrm, BLACK)
-	_line(p, _fp(-0.9, 2.33, 0.022), _fp(-0.25, 2.95, 0.022), 0.03, nrm, BLACK)
-	_line(p, _fp(0.1, 2.33, 0.022), _fp(0.75, 2.95, 0.022), 0.03, nrm, BLACK)
-	# sun visor with roof marker lamps, cream roof panel and vent
-	p.box(Vector3(0, 3.44, -4.44), Vector3(2.36, 0.09, 0.34), PAINT_DK)
-	for x in [-0.5, 0.0, 0.5]:
-		l.box(Vector3(x, 3.44, -4.617), Vector3(0.15, 0.06, 0.04), AMBER)
-	p.quad(Vector3(-1.14, 3.556, -4.12), Vector3(1.14, 3.556, -4.12), Vector3(1.14, 3.556, -2.42), Vector3(-1.14, 3.556, -2.42), Vector3.UP, CREAM)
-	p.box(Vector3(0, 3.58, -3.0), Vector3(0.6, 0.05, 0.5), Color("d9c99f"))
-	for s in [-1.0, 1.0]:
-		var x: float = s * (CAB_X + 0.006)
-		# door: dark seam, then the panel inside it; window with its frame; handle
-		p.quad(Vector3(x, 1.34, -4.16), Vector3(x, 1.34, -3.02), Vector3(x, 3.32, -3.02), Vector3(x, 3.32, -4.16), Vector3(s, 0, 0), PAINT_DK)
-		p.quad(Vector3(x + s * 0.003, 1.365, -4.135), Vector3(x + s * 0.003, 1.365, -3.045), Vector3(x + s * 0.003, 3.295, -3.045), Vector3(x + s * 0.003, 3.295, -4.135), Vector3(s, 0, 0), PAINT)
-		p.quad(Vector3(x + s * 0.006, 2.38, -4.1), Vector3(x + s * 0.006, 2.38, -3.08), Vector3(x + s * 0.006, 3.24, -3.08), Vector3(x + s * 0.006, 3.24, -4.1), Vector3(s, 0, 0), BLACK)
-		g.quad(Vector3(x + s * 0.01, 2.42, -4.07), Vector3(x + s * 0.01, 2.42, -3.11), Vector3(x + s * 0.01, 3.21, -3.11), Vector3(x + s * 0.01, 3.21, -4.07), Vector3(s, 0, 0), GLASS)
-		p.box(Vector3(s * 1.222, 2.05, -3.16), Vector3(0.04, 0.045, 0.17), CHROME)
-		# lower side band, marker lamp, two steps with their bracket
-		p.quad(Vector3(x, 1.12, -4.5), Vector3(x, 1.12, -2.1), Vector3(x, 1.3, -2.1), Vector3(x, 1.3, -4.5), Vector3(s, 0, 0), PAINT_DK)
-		l.box(Vector3(s * 1.206, 1.75, -4.38), Vector3(0.04, 0.1, 0.18), AMBER)
-		p.box(Vector3(s * 1.12, 0.88, -3.62), Vector3(0.26, 0.05, 0.6), BLACK)
-		p.box(Vector3(s * 1.12, 0.52, -3.62), Vector3(0.26, 0.05, 0.6), BLACK)
-		p.box(Vector3(s * 1.03, 0.7, -3.62), Vector3(0.04, 0.46, 0.05), BLACK)
-		# big wing mirror on two arms, with the glass facing back
-		p.box(Vector3(s * 1.42, 3.12, -4.05), Vector3(0.45, 0.05, 0.05), BLACK)
-		p.box(Vector3(s * 1.42, 2.46, -4.05), Vector3(0.45, 0.05, 0.05), BLACK)
-		p.box(Vector3(s * 1.64, 2.78, -4.0), Vector3(0.22, 0.62, 0.07), BLACK)
-		g.quad(Vector3(s * 1.54, 2.52, -3.9625), Vector3(s * 1.74, 2.52, -3.9625), Vector3(s * 1.74, 3.04, -3.9625), Vector3(s * 1.54, 3.04, -3.9625), Vector3.BACK, GLASS_LT)
+# ---------------------------------------------------------------- the goods body
+# A flower painted on a board: petals round a centre. `out` is the way the board faces, `right` runs along it.
+static func _flower(k: MeshKit, at: Vector3, right: Vector3, out: Vector3, r: float, petal: Color, heart: Color) -> void:
+	var up := Vector3.UP
+	for j in 8:
+		var a := TAU * j / 8.0
+		var d := right * cos(a) + up * sin(a)
+		var e := right * -sin(a) + up * cos(a)
+		k.quad(at + d * r * 0.2, at + d * r * 0.62 + e * r * 0.24, at + d * r, at + d * r * 0.62 - e * r * 0.24, out, petal if j % 2 == 0 else petal.lightened(0.18))
+	for j in 8:
+		var a := TAU * j / 8.0
+		var b := TAU * (j + 1) / 8.0
+		k.tri(at + out * 0.002, at + out * 0.002 + (right * cos(a) + up * sin(a)) * r * 0.26, at + out * 0.002 + (right * cos(b) + up * sin(b)) * r * 0.26, out, heart)
 
-# ---------------------------------------------------------------- open body: floor, boards, headboard with grille
 static func _bed(k: MeshKit) -> void:
-	for j in 10:
-		k.box(Vector3(-1.125 + j * 0.25, 1.2, 1.25), Vector3(0.25, 0.2, 6.4), WOOD_A if j % 2 == 0 else WOOD_B)
-	for s in [-1.0, 1.0]:
-		k.box(Vector3(s * 1.22, 1.575, 1.325), Vector3(0.06, 0.55, 6.25), TEAL)               # side board
-		k.box(Vector3(s * 1.22, 1.885, 1.325), Vector3(0.1, 0.07, 6.3), CREAM)                  # top rail
-		for z in [-1.4, -0.4, 0.6, 1.6, 2.6, 3.6]:
-			k.box(Vector3(s * 1.255, 1.575, z), Vector3(0.04, 0.55, 0.1), TEAL_DK)              # ribs
-		for z in [-1.0, 0.1, 1.2, 2.3, 3.4]:                                                    # painted diamonds, a truck-art touch
-			var x: float = s * 1.254
-			k.quad(Vector3(x, 1.575, z - 0.2), Vector3(x, 1.775, z), Vector3(x, 1.575, z + 0.2), Vector3(x, 1.375, z), Vector3(s, 0, 0), Color("f2b632"))
-			k.quad(Vector3(x + s * 0.002, 1.575, z - 0.1), Vector3(x + s * 0.002, 1.675, z), Vector3(x + s * 0.002, 1.575, z + 0.1), Vector3(x + s * 0.002, 1.475, z), Vector3(s, 0, 0), Color("c4352a"))
-	# headboard behind the cab: solid lower panel, then a grille of bars up to a top rail
-	k.box(Vector3(0, 1.8, -1.9), Vector3(2.5, 1.0, 0.08), TEAL)
-	for s in [-1.0, 1.0]:
-		k.box(Vector3(s * 1.18, 2.75, -1.9), Vector3(0.08, 0.95, 0.08), TEAL_DK)
-	for y in [2.35, 3.2]:
-		k.box(Vector3(0, y, -1.9), Vector3(2.4, 0.07, 0.07), TEAL_DK)
-	for j in 7:
-		k.box(Vector3(-0.9 + j * 0.3, 2.78, -1.9), Vector3(0.04, 0.83, 0.04), CREAM)
-	# tail board, hinges and chrome latch rods
-	k.box(Vector3(0, 1.575, 4.45), Vector3(2.5, 0.55, 0.06), TEAL)
-	k.box(Vector3(0, 1.885, 4.45), Vector3(2.5, 0.07, 0.1), CREAM)
-	k.quad(Vector3(-0.95, 1.42, 4.4835), Vector3(0.95, 1.42, 4.4835), Vector3(0.95, 1.73, 4.4835), Vector3(-0.95, 1.73, 4.4835), Vector3.BACK, Color("15373c"))
-	for s in [-1.0, 1.0]:
-		k.box(Vector3(s * 1.0, 1.575, 4.495), Vector3(0.035, 0.55, 0.03), CHROME)
-		k.box(Vector3(s * 1.2, 1.35, 4.49), Vector3(0.08, 0.1, 0.04), BLACK)
-		k.box(Vector3(s * 1.2, 1.8, 4.49), Vector3(0.08, 0.1, 0.04), BLACK)
+	var zm := (BED_Z0 + BED_Z1) * 0.5
+	var run := BED_Z1 - BED_Z0
+	k.kind = MeshKit.M_STEEL
+	for q in 8:
+		k.box(Vector3(0, 1.06, BED_Z0 + 0.3 + q * 0.82), Vector3(2.36, 0.10, 0.08), BLACK)
+	k.kind = MeshKit.M_PLANKS
+	for j in 8:
+		var tone := 0.86 + 0.07 * float((j * 5) % 4)
+		k.box(Vector3(-1.05 + j * 0.30, 1.17, zm), Vector3(0.292, 0.12, run - 0.06), Color(WOOD.r * tone, WOOD.g * tone, WOOD.b * tone))
+	for s: float in [-1.0, 1.0]:
+		var out := Vector3(s, 0, 0)
+		var x := s * 1.22
+		k.kind = MeshKit.M_PAINT
+		k.box(Vector3(x, 1.20, zm), Vector3(0.09, 0.16, run), YELLOW)                                  # bottom rail
+		for q in 3:                                                                                      # three boards with gaps
+			k.box(Vector3(x, 1.45 + q * 0.335, zm), Vector3(0.045, 0.315, run - 0.04), BLUE)
+		k.bevel_box(Vector3(x, 2.33, zm), Vector3(0.10, 0.09, run), 0.02, YELLOW)                       # top rail
+		k.kind = MeshKit.M_STEEL
+		for q in 8:
+			k.bevel_box(Vector3(s * 1.25, 1.75, BED_Z0 + 0.05 + q * (run - 0.10) / 7.0), Vector3(0.05, 1.08, 0.075), 0.012, RED)
+		k.kind = MeshKit.M_PAINT
+		for q in 7:                                                                                      # a painted panel in every bay
+			var z := BED_Z0 + 0.05 + (q + 0.5) * (run - 0.10) / 7.0
+			var face := s * 1.2445
+			k.quad(Vector3(face, 1.32, z - 0.34), Vector3(face, 1.32, z + 0.34), Vector3(face, 1.585, z + 0.34), Vector3(face, 1.585, z - 0.34), out, BLUE_DK)
+			k.quad(Vector3(face, 1.99, z - 0.34), Vector3(face, 1.99, z + 0.34), Vector3(face, 2.25, z + 0.34), Vector3(face, 2.25, z - 0.34), out, CREAM)
+			_flower(k, Vector3(face + s * 0.003, 1.785, z), Vector3(0, 0, 1), out, 0.145, PINK if q % 2 == 0 else YELLOW, CREAM if q % 2 == 0 else RED)
+			for e: float in [-0.23, 0.0, 0.23]:                                                           # a row of small diamonds on the cream band
+				var c := Vector3(face + s * 0.003, 2.12, z + e)
+				k.quad(c + Vector3(0, 0, -0.08), c + Vector3(0, 0.08, 0), c + Vector3(0, 0, 0.08), c + Vector3(0, -0.08, 0), out, GREEN if e != 0.0 else RED)
+	# headboard: boards to the height of the cab, then a guard of bars
+	k.kind = MeshKit.M_PAINT
+	for q in 3:
+		k.box(Vector3(0, 1.45 + q * 0.335, BED_Z0), Vector3(2.44, 0.315, 0.05), BLUE)
+	k.bevel_box(Vector3(0, 2.33, BED_Z0), Vector3(2.5, 0.09, 0.10), 0.02, YELLOW)
+	k.kind = MeshKit.M_STEEL
+	for x: float in [-1.2, -0.8, -0.4, 0.0, 0.4, 0.8, 1.2]:
+		k.tube(PackedVector3Array([Vector3(x, 2.3, BED_Z0), Vector3(x, 3.30, BED_Z0)]), 0.022, 6, RED)
+	k.tube(PackedVector3Array([Vector3(-1.2, 3.30, BED_Z0), Vector3(1.2, 3.30, BED_Z0)]), 0.028, 6, YELLOW)
+	k.tube(PackedVector3Array([Vector3(-1.2, 2.82, BED_Z0), Vector3(1.2, 2.82, BED_Z0)]), 0.018, 6, RED)
 
-# ---------------------------------------------------------------- rear lights, number plate, under-run bar, mud flaps
-static func _rear(p: MeshKit, l: MeshKit) -> void:
-	p.box(Vector3(0, 0.98, 4.38), Vector3(2.46, 0.22, 0.1), BLACK)                              # rear cross member
-	p.quad(Vector3(-0.27, 0.9, 4.4335), Vector3(0.27, 0.9, 4.4335), Vector3(0.27, 1.06, 4.4335), Vector3(-0.27, 1.06, 4.4335), Vector3.BACK, PLATE)
-	for s in [-1.0, 1.0]:
-		p.box(Vector3(s * 1.1, 0.96, 4.46), Vector3(0.32, 0.32, 0.06), BLACK)
-		l.box(Vector3(s * 1.1, 1.03, 4.495), Vector3(0.25, 0.13, 0.02), RED)                    # stop and tail
-		l.box(Vector3(s * 1.1, 0.89, 4.495), Vector3(0.25, 0.07, 0.02), AMBER)                  # indicator
-		l.box(Vector3(s * 0.8, 0.96, 4.44), Vector3(0.14, 0.09, 0.02), LAMP_WHITE)              # reverse
-		p.box(Vector3(s * 1.0, 0.4, 3.1), Vector3(0.55, 0.5, 0.03), BLACK)                     # mud flap
-		p.box(Vector3(s * 1.0, 0.58, 3.12), Vector3(0.55, 0.07, 0.03), AMBER)
-		p.box(Vector3(s * 0.95, 0.74, 4.33), Vector3(0.06, 0.3, 0.06), BLACK)                   # under-run bar stays
-	p.box(Vector3(0, 0.58, 4.4), Vector3(2.3, 0.16, 0.07), BLACK)                               # rear under-run bar
+# ---------------------------------------------------------------- tailboard, lamps, plate, under-run bar, mud flaps
+static func _rear(k: MeshKit) -> void:
+	var zf := BED_Z1 + 0.030                                                                          # the board's outer face
+	var out := Vector3.BACK
+	k.kind = MeshKit.M_PAINT
+	k.box(Vector3(0, 1.77, BED_Z1), Vector3(2.46, 1.06, 0.06), BLUE)
+	k.bevel_box(Vector3(0, 2.33, BED_Z1), Vector3(2.52, 0.10, 0.11), 0.025, YELLOW)
+	k.box(Vector3(0, 1.21, BED_Z1), Vector3(2.52, 0.14, 0.10), YELLOW)
+	# two painted panels with a border, a lotus each, and the words between them (see _labels)
+	for s: float in [-1.0, 1.0]:
+		k.quad(Vector3(s * 0.93 - 0.24, 1.32, zf + 0.002), Vector3(s * 0.93 + 0.24, 1.32, zf + 0.002), Vector3(s * 0.93 + 0.24, 2.24, zf + 0.002), Vector3(s * 0.93 - 0.24, 2.24, zf + 0.002), out, CREAM)
+		k.quad(Vector3(s * 0.93 - 0.21, 1.35, zf + 0.004), Vector3(s * 0.93 + 0.21, 1.35, zf + 0.004), Vector3(s * 0.93 + 0.21, 2.21, zf + 0.004), Vector3(s * 0.93 - 0.21, 2.21, zf + 0.004), out, GREEN)
+		_flower(k, Vector3(s * 0.93, 1.98, zf + 0.007), Vector3.RIGHT, out, 0.17, PINK, YELLOW)
+		_flower(k, Vector3(s * 0.93, 1.56, zf + 0.007), Vector3.RIGHT, out, 0.17, YELLOW, RED)
+	k.quad(Vector3(-0.64, 1.98, zf + 0.002), Vector3(0.64, 1.98, zf + 0.002), Vector3(0.64, 2.24, zf + 0.002), Vector3(-0.64, 2.24, zf + 0.002), out, RED)
+	k.quad(Vector3(-0.64, 1.32, zf + 0.002), Vector3(0.64, 1.32, zf + 0.002), Vector3(0.64, 1.93, zf + 0.002), Vector3(-0.64, 1.93, zf + 0.002), out, BLUE_DK)
+	# steel posts, hinges, latch rods and chains
+	k.kind = MeshKit.M_STEEL
+	for s: float in [-1.0, 1.0]:
+		k.bevel_box(Vector3(s * 1.23, 1.78, BED_Z1 + 0.02), Vector3(0.09, 1.14, 0.12), 0.015, RED)
+		k.bevel_box(Vector3(s * 0.67, 1.77, zf + 0.012), Vector3(0.045, 1.02, 0.025), 0.008, STEEL)
+		k.tube(PackedVector3Array([Vector3(s * 1.20, 2.26, zf + 0.04), Vector3(s * 1.05, 1.98, zf + 0.055), Vector3(s * 0.72, 1.86, zf + 0.05)]), 0.012, 4, CHROME)
+		for y: float in [1.27, 2.27]:
+			k.bevel_box(Vector3(s * 0.67, y, zf + 0.02), Vector3(0.12, 0.07, 0.05), 0.012, BLACK)
+	# light bar
+	k.bevel_box(Vector3(0, 0.98, 4.42), Vector3(2.46, 0.24, 0.10), 0.02, Color("2a2e31"))
+	k.kind = MeshKit.M_PLAIN
+	k.quad(Vector3(-0.27, 0.90, 4.4735), Vector3(0.27, 0.90, 4.4735), Vector3(0.27, 1.06, 4.4735), Vector3(-0.27, 1.06, 4.4735), out, PLATE)
+	for s: float in [-1.0, 1.0]:
+		k.kind = MeshKit.M_LAMP
+		k.lathe(Vector3(s * 1.08, 0.98, 4.47), PackedVector2Array([Vector2(0.0, 0.035), Vector2(0.05, 0.030), Vector2(0.078, 0.0)]), 14, RED, 2)
+		k.lathe(Vector3(s * 0.88, 0.98, 4.47), PackedVector2Array([Vector2(0.0, 0.035), Vector2(0.05, 0.030), Vector2(0.078, 0.0)]), 14, AMBER, 2)
+		k.lathe(Vector3(s * 0.70, 0.98, 4.47), PackedVector2Array([Vector2(0.0, 0.030), Vector2(0.04, 0.025), Vector2(0.06, 0.0)]), 12, LAMP_WHITE, 2)
+		k.kind = MeshKit.M_CHROME
+		for x: float in [1.08, 0.88]:
+			k.lathe(Vector3(s * x, 0.98, 4.47), PackedVector2Array([Vector2(0.076, 0.012), Vector2(0.092, 0.010), Vector2(0.095, 0.0)]), 14, CHROME, 2)
+		k.kind = MeshKit.M_RUBBER
+		k.box(Vector3(s * 1.0, 0.42, 3.12), Vector3(0.56, 0.52, 0.025), BLACK)                         # mud flaps with a painted edge
+		k.kind = MeshKit.M_PAINT
+		k.box(Vector3(s * 1.0, 0.26, 3.137), Vector3(0.50, 0.06, 0.012), YELLOW)
+		_flower(k, Vector3(s * 1.0, 0.47, 3.136), Vector3.RIGHT, out, 0.12, RED, CREAM)
+		k.kind = MeshKit.M_STEEL
+		k.box(Vector3(s * 0.80, 0.74, 4.32), Vector3(0.07, 0.34, 0.07), BLACK)
+	k.bevel_box(Vector3(0, 0.56, 4.36), Vector3(2.34, 0.13, 0.08), 0.02, Color("2a2e31"))
+	k.kind = MeshKit.M_SIGN
 	for j in 9:
-		p.box(Vector3(-1.0 + j * 0.25, 0.58, 4.4425), Vector3(0.2, 0.1, 0.02), RED if j % 2 == 0 else Color("efefe6"))
+		k.quad(Vector3(-1.12 + j * 0.25, 0.515, 4.4025), Vector3(-0.90 + j * 0.25, 0.515, 4.4025), Vector3(-0.90 + j * 0.25, 0.605, 4.4025), Vector3(-1.12 + j * 0.25, 0.605, 4.4025), out, RED if j % 2 == 0 else Color("e4e2d6"))
+	# the spare wheel under the tail
+	k.kind = MeshKit.M_RUBBER
+	k.lathe(Vector3(0, 0.62, 3.65), PackedVector2Array([Vector2(0.24, 0.0), Vector2(0.44, 0.02), Vector2(0.48, 0.10), Vector2(0.44, 0.20), Vector2(0.24, 0.22)]), 16, TYRE, 1)
 
-static func _label(parent: Node3D, text: String, pos: Vector3, unit: float, col: Color) -> void:
+static func _label(parent: Node3D, text: String, pos: Vector3, unit: float, col: Color, turn := 0.0) -> void:
 	var lb := Label3D.new()
 	lb.font_size = 48
 	lb.pixel_size = unit
 	lb.text = text
 	lb.outline_size = 0
 	lb.modulate = col
-	lb.shaded = false
+	lb.shaded = true
 	lb.double_sided = false
 	parent.add_child(lb)
 	lb.position = pos
+	lb.rotation.y = turn
 
 static func _labels(body: Node3D) -> void:
-	_label(body, "HORN OK PLEASE", Vector3(0, 1.575, 4.5), 0.0043, Color("fff1c1"))
-	_label(body, "KA 00 0000", Vector3(0, 0.98, 4.438), 0.0017, Color("1a1a1a"))
+	_label(body, "HORN OK PLEASE", Vector3(0, 2.11, BED_Z1 + 0.035), 0.0032, CREAM)
+	_label(body, "KEEP DISTANCE", Vector3(0, 1.76, BED_Z1 + 0.035), 0.0034, YELLOW)
+	_label(body, "USE DIPPER AT NIGHT", Vector3(0, 1.50, BED_Z1 + 0.035), 0.0023, CREAM)
+	_label(body, "KA 00 0000", Vector3(0, 0.98, 4.476), 0.0019, Color("151515"))
+	_label(body, "KA 00 0000", Vector3(0, 0.83, -4.709), 0.0019, Color("151515"), PI)
+	_label(body, "GOODS CARRIER", Vector3(0, 3.60, -4.060), 0.0042, CREAM, PI)
 
 # ---------------------------------------------------------------- tarpaulin load, roped down
 static func _tarp(k: MeshKit) -> void:
-	var prof := PackedVector2Array([Vector2(-1.26, 1.42), Vector2(-1.27, 2.5), Vector2(-1.1, 3.0), Vector2(-0.6, 3.14), Vector2(0.6, 3.14), Vector2(1.1, 3.0), Vector2(1.27, 2.5), Vector2(1.26, 1.42)])
-	k.prism_xy(prof, -1.8, 4.4, TARP)
-	var big := PackedVector2Array()
-	for pt in prof:
-		big.append(Vector2(pt.x * 1.012, (pt.y - 2.28) * 1.012 + 2.28))
-	for z in [-1.0, 0.1, 1.2, 2.3, 3.4]:
-		k.prism_xy(big, z - 0.04, z + 0.04, ROPE)
-	_line(k, Vector3(-1.1, 1.6, 4.405), Vector3(1.1, 3.0, 4.405), 0.05, Vector3.BACK, ROPE)
-	_line(k, Vector3(1.1, 1.6, 4.405), Vector3(-1.1, 3.0, 4.405), 0.05, Vector3.BACK, ROPE)
+	k.kind = MeshKit.M_PLAIN
+	var rings: Array = []
+	var steps := 17
+	for j in steps:                                  # sagging between the ropes, bulging over the load
+		var t := float(j) / (steps - 1)
+		var z := lerpf(BED_Z0 + 0.06, BED_Z1 - 0.06, t)
+		var sag := 0.05 * absf(sin(t * PI * 5.0))
+		var end := 0.12 * (1.0 - smoothstep(0.0, 0.08, minf(t, 1.0 - t)))
+		var ring: Array = []
+		for pt: Vector2 in [Vector2(-1.17, 2.10), Vector2(-1.19, 2.52), Vector2(-1.08, 2.88), Vector2(-0.80, 3.08), Vector2(-0.40, 3.17), Vector2(0.0, 3.20), Vector2(0.40, 3.16), Vector2(0.80, 3.09), Vector2(1.08, 2.87), Vector2(1.19, 2.52), Vector2(1.17, 2.10)]:
+			var up := clampf((pt.y - 2.1) / 1.1, 0.0, 1.0)
+			ring.append(Vector3(pt.x * (1.0 + sag * 0.4 - end * 0.3), pt.y + (sag * 1.3 - end) * up + 0.02 * sin(j * 2.3 + pt.x * 5.0) * up, z))
+		rings.append(ring)
+	k.loft(rings, TARP, true)
+	for e: int in [0, steps - 1]:
+		var ring: Array = rings[e]
+		for q in ring.size() - 2:
+			k.tri(ring[0], ring[q + 1], ring[q + 2], Vector3(0, 0, -1 if e == 0 else 1), TARP.darkened(0.1))
+	for q in 4:                                      # ropes in the valleys
+		var ring: Array = rings[roundi((q + 1) * (steps - 1) / 5.0)]
+		var pts := PackedVector3Array()
+		for p: Vector3 in ring:
+			pts.append(Vector3(p.x * 1.012, p.y + 0.012, p.z))
+		k.tube(pts, 0.014, 4, ROPE)
 
 # ---------------------------------------------------------------- wheels
 # One hub's mesh. `outward` is +1 for a right-hand wheel and -1 for a left-hand wheel; rear hubs carry a twin tyre.
-# The tread alternates two shades so the spin can be seen.
 static func wheel_kit(outward: float, dual: bool) -> MeshKit:
 	var k := MeshKit.new()
 	if dual:
-		_tyre(k, -0.135, 0.25, outward, false)
-		_tyre(k, 0.135, 0.25, outward, true)
+		_tyre(k, -0.135, 0.25)
+		_tyre(k, 0.135, 0.25)
+		_rim(k, 0.135 * outward, 0.25, outward, true)
 	else:
-		_tyre(k, 0.0, 0.3, outward, true)
+		_tyre(k, 0.0, 0.29)
+		_rim(k, 0.0, 0.29, outward, false)
 	return k
 
-static func _tyre(k: MeshKit, cx: float, width: float, outward: float, face: bool) -> void:
-	var sides := 20
-	var hw := width * 0.5
-	var xo := cx + outward * hw
-	for i in sides:
-		var a0 := TAU * i / sides
-		var a1 := TAU * (i + 1) / sides
-		var c0 := Vector2(cos(a0), sin(a0))                    # (z, y) on the rim of the wheel
-		var c1 := Vector2(cos(a1), sin(a1))
-		var tread := TYRE_A if i % 2 == 0 else TYRE_B
-		k.quad(Vector3(cx - hw, c0.y * TYRE_R, c0.x * TYRE_R), Vector3(cx + hw, c0.y * TYRE_R, c0.x * TYRE_R), Vector3(cx + hw, c1.y * TYRE_R, c1.x * TYRE_R), Vector3(cx - hw, c1.y * TYRE_R, c1.x * TYRE_R), Vector3(0, c0.y + c1.y, c0.x + c1.x), tread)
-		for sd in [-1.0, 1.0]:
-			var x: float = cx + sd * hw
-			var ro := TYRE_R * 0.96
-			k.quad(Vector3(x, c0.y * 0.31, c0.x * 0.31), Vector3(x, c0.y * ro, c0.x * ro), Vector3(x, c1.y * ro, c1.x * ro), Vector3(x, c1.y * 0.31, c1.x * 0.31), Vector3(sd, 0, 0), TYRE_SIDE)
-		if face:
-			var xf := xo + outward * 0.006
-			var rim := RIM_A if i % 2 == 0 else RIM_B
-			k.quad(Vector3(xf, c0.y * 0.13, c0.x * 0.13), Vector3(xf, c0.y * 0.31, c0.x * 0.31), Vector3(xf, c1.y * 0.31, c1.x * 0.31), Vector3(xf, c1.y * 0.13, c1.x * 0.13), Vector3(outward, 0, 0), rim)
-			k.tri(Vector3(xf + outward * 0.012, 0, 0), Vector3(xf + outward * 0.012, c0.y * 0.13, c0.x * 0.13), Vector3(xf + outward * 0.012, c1.y * 0.13, c1.x * 0.13), Vector3(outward, 0, 0), HUB)
-			if i % 2 == 0:
-				var a := (a0 + a1) * 0.5
-				k.box(Vector3(xf + outward * 0.012, sin(a) * 0.2, cos(a) * 0.2), Vector3(0.03, 0.035, 0.035), CHROME)
+static func _tyre(k: MeshKit, cx: float, width: float) -> void:
+	var w := width * 0.5
+	k.kind = MeshKit.M_RUBBER
+	k.lathe(Vector3(cx, 0, 0), PackedVector2Array([Vector2(0.30, -w * 0.86), Vector2(0.40, -w), Vector2(0.475, -w * 0.94), Vector2(TYRE_R, -w * 0.72),
+		Vector2(TYRE_R, w * 0.72), Vector2(0.475, w * 0.94), Vector2(0.40, w), Vector2(0.30, w * 0.86)]), 26, TYRE)
+	for j in 26:                                     # tread blocks across the shoulders
+		var a := TAU * j / 26.0
+		var d := Vector3(0, sin(a), cos(a))
+		var e := Vector3(0, cos(a), -sin(a))
+		for s: float in [-1.0, 1.0]:
+			var x := cx + s * w * 0.42
+			k.quad(Vector3(x - w * 0.3, 0, 0) + d * (TYRE_R + 0.0005) - e * 0.014, Vector3(x + w * 0.3, 0, 0) + d * (TYRE_R + 0.0005) - e * 0.014,
+				Vector3(x + w * 0.3, 0, 0) + d * (TYRE_R + 0.0005) + e * 0.014, Vector3(x - w * 0.3, 0, 0) + d * (TYRE_R + 0.0005) + e * 0.014, d, Color("0d0e0f"))
+
+static func _rim(k: MeshKit, cx: float, width: float, outward: float, deep: bool) -> void:
+	var w := width * 0.5
+	var f := cx + outward * w * 0.86                  # the plane of the rim's edge
+	k.kind = MeshKit.M_STEEL
+	var disc := -0.13 if deep else -0.02              # rear discs sit deep, front ones stand out
+	var pts := PackedVector2Array([Vector2(0.305, 0.0), Vector2(0.285, 0.004), Vector2(0.265, -0.035), Vector2(0.25, disc), Vector2(0.17, disc + 0.02), Vector2(0.115, disc + 0.03)])
+	var prof := PackedVector2Array()
+	for p in pts:
+		prof.append(Vector2(p.x, p.y * outward))
+	_disc(k, Vector3(f, 0, 0), prof, outward, 22, RIM)
+	k.kind = MeshKit.M_PAINT
+	var hub := PackedVector2Array()
+	for p: Vector2 in [Vector2(0.115, disc + 0.03), Vector2(0.10, disc + 0.10), Vector2(0.07, disc + 0.13), Vector2(0.0, disc + 0.135)]:
+		hub.append(Vector2(p.x, p.y * outward))
+	_disc(k, Vector3(f, 0, 0), hub, outward, 14, RED)
+	k.kind = MeshKit.M_PLAIN
+	for j in 8:                                      # dark hand holes and bright wheel nuts, so the spin can be seen
+		var a := TAU * (j + 0.5) / 8.0
+		var d := Vector3(0, sin(a), cos(a))
+		var e := Vector3(0, cos(a), -sin(a))
+		var at := Vector3(f + outward * (disc + 0.018), 0, 0) + d * 0.215
+		k.quad(at - e * 0.028 - d * 0.018, at + e * 0.028 - d * 0.018, at + e * 0.028 + d * 0.018, at - e * 0.028 + d * 0.018, Vector3(outward, 0, 0), Color("0c0d0e"))
+	k.kind = MeshKit.M_CHROME
+	for j in 8:
+		var a := TAU * j / 8.0
+		k.box(Vector3(f + outward * (disc + 0.035), sin(a) * 0.145, cos(a) * 0.145), Vector3(0.03, 0.026, 0.026), CHROME)
+
+# A lathed disc that always faces outward along x.
+static func _disc(k: MeshKit, at: Vector3, prof: PackedVector2Array, outward: float, sides: int, col: Color) -> void:
+	for q in prof.size() - 1:
+		var p0 := prof[q]
+		var p1 := prof[q + 1]
+		var d := p1 - p0
+		var nr := Vector2(d.y, -d.x).normalized()
+		if nr.y * outward < 0.0 or (absf(nr.y) < 0.05 and nr.x > 0.0):
+			nr = -nr
+		for j in sides:
+			var a0 := TAU * j / sides
+			var a1 := TAU * (j + 1) / sides
+			var r0 := Vector3(0, sin(a0), cos(a0))
+			var r1 := Vector3(0, sin(a1), cos(a1))
+			var x := Vector3.RIGHT
+			k.smooth_quad(at + r0 * p0.x + x * p0.y, at + r0 * p1.x + x * p1.y, at + r1 * p1.x + x * p1.y, at + r1 * p0.x + x * p0.y,
+				r0 * nr.x + x * nr.y, r0 * nr.x + x * nr.y, r1 * nr.x + x * nr.y, r1 * nr.x + x * nr.y, col)

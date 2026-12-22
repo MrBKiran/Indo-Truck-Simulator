@@ -14,26 +14,17 @@ const ASPHALT := Color(0.235, 0.24, 0.255)
 const SHOULDER := Color(0.46, 0.40, 0.32)
 const PAINT := Color(0.92, 0.91, 0.84)
 
+const Look = preload("res://core/look.gd")
+
 var cache := {}
 
 static func signature(e: Dictionary) -> String:
 	return "%s|%.2f|%.2f|%.2f|%.2f" % [e["mark"], float(e["wl"]), float(e["wr"]), float(e["pl"]), float(e["pr"])]
 
-func road(sig: String) -> StandardMaterial3D:
-	if cache.has(sig):
-		return cache[sig]
-	var p := sig.split("|")
-	var tex := make_texture(p[0], float(p[1]), float(p[2]), float(p[3]), float(p[4]))
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = tex
-	m.roughness = 1.0
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.texture_repeat = true
-	cache[sig] = m
-	return m
+func road(sig: String) -> ShaderMaterial:
+	return Look.road(sig)                  # photo tarmac with the markings of pixel() below, drawn by shaders/road.gdshader
 
-# Flat vertex-coloured material (terrain, concrete, buildings).
+# Flat vertex-coloured material (small parts).
 func vertex(per_vertex: bool) -> StandardMaterial3D:
 	var key := "vertex_pv" if per_vertex else "vertex"
 	if cache.has(key):

@@ -1,5 +1,5 @@
 extends SceneTree
-# Look-pass tests: the procedural truck, the 3D cab, the trees, the toll plaza and the horizon backdrop. Headless:
+# Look tests: truck, cab, traffic vehicles, buildings, plants, regions of India, toll plaza and horizon. Headless:
 #   Godot_v4.8-stable_win64_console.exe --headless --path <project> --script res://tests_look.gd
 # Godot's headless run can read meshes back, so these check real geometry: triangle budgets, size envelopes, and that
 # every triangle faces the way its stored normal says (no inside-out shapes). They cannot say whether something LOOKS
@@ -10,7 +10,10 @@ const TruckModel = preload("res://core/truck_model.gd")
 const CabInterior = preload("res://core/cab_interior.gd")
 const PropModels = preload("res://core/prop_models.gd")
 const Horizon = preload("res://core/horizon.gd")
-const RoadStream = preload("res://core/road_stream.gd")
+const Plants = preload("res://core/plants.gd")
+const Look = preload("res://core/look.gd")
+const TrafficModels = preload("res://core/traffic_models.gd")
+const SiteModels = preload("res://core/site_models.gd")
 const Controls = preload("res://core/controls.gd")
 
 var failures := 0
@@ -31,7 +34,10 @@ func run() -> void:
 	test_mesh_kit()
 	test_truck()
 	await test_cab()
-	test_trees()
+	test_plants()
+	test_regions()
+	test_vehicles()
+	test_sites()
 	test_toll_plaza()
 	test_horizon()
 	await test_scenes()
@@ -141,7 +147,7 @@ func test_truck() -> void:
 		tris += triangle_count(it["mesh"])
 		bad += inside_out(it["mesh"])
 	check(items.size() <= 12, "the truck is at most 12 draw calls (%d)" % items.size())
-	check(tris >= 2500 and tris <= 6000, "the truck stays within its triangle budget of 2,500 to 6,000 (%d)" % tris)
+	check(tris >= 6000 and tris <= 14000, "the truck stays within its triangle budget of 6,000 to 14,000 (%d)" % tris)
 	check(bad == 0, "no truck triangle is inside-out")
 	var body_items := meshes_under(m["body"])
 	var box := bounds_of(body_items)
@@ -204,34 +210,84 @@ func test_cab() -> void:
 	cam.queue_free()
 	await process_frame
 
-# ---------------------------------------------------------------- trees
-func test_trees() -> void:
-	var trees := PropModels.trees()
-	check(trees.size() == 3, "there are three tree species: shade tree, umbrella tree, coconut palm")
-	var heights := []
-	var all_ok := true
-	var tri_ok := true
-	for t in trees:
-		var mesh: Mesh = t
+# ---------------------------------------------------------------- plants, soils and regions
+func test_plants() -> void:
+	var sizes_ok := true
+	var ground_ok := true
+	var most := 0
+	for s: String in Plants.TREES + Plants.GROUND:
+		var mesh := Plants.mesh(s)
+		var tris := triangle_count(mesh)
 		var b := mesh.get_aabb()
-		heights.append(b.size.y)
-		all_ok = all_ok and inside_out(mesh) == 0 and b.position.y > -0.05 and b.position.y < 0.3
-		tri_ok = tri_ok and triangle_count(mesh) >= 20 and triangle_count(mesh) <= 140
-	check(all_ok, "every tree stands on the ground, and none is inside-out")
-	check(tri_ok, "each tree is 20 to 140 triangles, so thousands of them stay cheap (%s)" % [", ".join(trees.map(func(m: Mesh) -> String: return str(triangle_count(m)))) ])
-	check(heights[0] > 5.0 and heights[0] < 8.5 and heights[1] > 5.0 and heights[1] < 8.0 and heights[2] > 8.5 and heights[2] < 11.0, "the palm is the tallest tree, the shade tree and the umbrella tree about six to seven metres (%.1f / %.1f / %.1f m)" % [heights[0], heights[1], heights[2]])
-	var counts := [0, 0, 0]
-	for x in 20:
-		for y in 20:
-			counts[RoadStream.species_for(Vector2i(x, y))] += 1
-	check(counts[0] > 200 and counts[1] > 30 and counts[2] > 30, "a 20 x 20 block of cells mixes all three species (%d / %d / %d)" % [counts[0], counts[1], counts[2]])
-	check(RoadStream.species_for(Vector2i(-7, 12)) == RoadStream.species_for(Vector2i(-7, 12)) and RoadStream.species_for(Vector2i(-7, 12)) in [0, 1, 2], "a cell always gets the same species, also at negative coordinates")
+		most = maxi(most, tris)
+		sizes_ok = sizes_ok and tris > 0 and tris <= 500
+		ground_ok = ground_ok and b.position.y > -0.6 and b.position.y < 0.5 and b.end.y > 0.1
+	check(sizes_ok, "each of the %d plant species is at most 500 triangles (most: %d)" % [Plants.TREES.size() + Plants.GROUND.size(), most])
+	check(ground_ok, "every plant stands on the ground")
+	var tallest := {}
+	for s: String in ["shrub_tall", "mango", "coconut", "deodar"]:
+		tallest[s] = Plants.mesh(s).get_aabb().end.y
+	check(tallest["shrub_tall"] < tallest["mango"] and tallest["mango"] < tallest["coconut"] and tallest["coconut"] < tallest["deodar"], "shrubs are lower than mango trees, those lower than coconut palms, those lower than deodars")
+
+func test_regions() -> void:
+	var all: Dictionary = Look.regions()["regions"]
+	var order: Array = Look.regions()["order"]
+	check(all.size() >= 14 and order.size() == all.size(), "there are %d region looks and the O key reaches each of them" % all.size())
+	var missing: Array = []
+	var bad_plants: Array = []
+	var soils := {}
+	for id: String in all:
+		var r: Dictionary = all[id]
+		for t: String in [String(r["soil"][0]), String(r["cover"][0])]:
+			if Look.tex(t) == null:
+				missing.append(t)
+		soils[String(r["soil"][1])] = true
+		for group: String in ["trees", "verge"]:
+			for s: String in Dictionary(r.get(group, {})):
+				if not (s in Plants.TREES or s in Plants.GROUND):
+					bad_plants.append(s)
+	check(missing.is_empty(), "every region's soil and ground cover photo is there %s" % str(missing))
+	check(bad_plants.is_empty(), "regions only name plants that exist %s" % str(bad_plants))
+	check(soils.size() >= 10, "the regions have at least ten different soil colours (%d)" % soils.size())
+	var before := Look.region_id
+	var seen := {}
+	for j in order.size():
+		Look.set_region(Look.next_region())
+		seen[Look.region_id] = true
+	check(seen.size() == order.size(), "stepping through the regions visits all of them")
+	Look.set_region(before if before != "" else "deccan_red")
+	check(Look.region_for_map("nh48_sira") == "deccan_red", "the Sira stretch of NH 48 has the red soil of the Deccan")
+
+# ---------------------------------------------------------------- traffic vehicles and roadside buildings
+func test_vehicles() -> void:
+	var cfg: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/traffic.json"))["kinds"]
+	var bad := 0
+	var most := 0
+	var size_bad: Array = []
+	for kind: String in cfg:
+		for v in 6:
+			var m := TrafficModels.build(kind, v)
+			var body: Mesh = m["body"]
+			bad += inside_out(body) + inside_out(m["lamps"])
+			most = maxi(most, int(m["tris"]))
+			var b := body.get_aabb()
+			if absf(b.size.z - float(cfg[kind]["len"])) > 0.9 or b.position.y < -0.05 or b.position.y > 0.1:
+				size_bad.append("%s %d: %.2f m" % [kind, v, b.size.z])
+	check(size_bad.is_empty(), "every traffic vehicle is as long as its collision box says and stands on the road %s" % str(size_bad))
+	check(most <= 5200, "no traffic vehicle is over 5,200 triangles (most: %d)" % most)
+	check(bad == 0, "no traffic triangle is inside-out (%d)" % bad)
+
+func test_sites() -> void:
+	for e: Array in [["depot", SiteModels.warehouse(Color.TEAL, Color.WHEAT)], ["fuel station", SiteModels.fuel_station("Rs 90")], ["toll canopy", SiteModels.toll_gantry(-6.4, 6.4, [-3.5, 0.0, 3.5], "FASTag", "T1")]]:
+		var mesh: Mesh = e[1]["mesh"]
+		var tris := triangle_count(mesh)
+		check(tris > 300 and tris < 6000 and inside_out(mesh) == 0, "the %s is one mesh of %d triangles, none inside-out" % [e[0], tris])
 
 # ---------------------------------------------------------------- the toll plaza
 func test_toll_plaza() -> void:
 	var mesh := PropModels.toll_plaza()
 	var tris := triangle_count(mesh)
-	check(tris >= 600 and tris <= 3000, "the toll plaza is one mesh of 600 to 3,000 triangles (%d)" % tris)
+	check(tris >= 1000 and tris <= 6000, "the toll plaza is one mesh of 1,000 to 6,000 triangles (%d)" % tris)
 	check(inside_out(mesh) == 0, "no toll plaza triangle is inside-out")
 	# art.gd registers a 0.9 m x 3.5 m collision box for each island. Anything under 3.6 m (the height of a cab) that
 	# is not on an island would be something the truck can drive through. The flat apron and road stripes (under
@@ -254,11 +310,14 @@ func test_toll_plaza() -> void:
 func test_horizon() -> void:
 	var low := 1000.0
 	var high := 0.0
-	for j in 720:
-		var h := Horizon.hill_height(TAU * j / 720.0)
-		low = minf(low, h)
-		high = maxf(high, h)
-	check(low >= 6.0 and high < 120.0, "the hills are always at least 6 m high and never more than 120 m (%.0f to %.0f m)" % [low, high])
+	var closes := true
+	for style: String in ["granite", "mesa", "dunes", "ridges", "snow_peaks", "plains"]:
+		closes = closes and absf(Horizon.skyline(style, 1.0, 0.0, 0) - Horizon.skyline(style, 1.0, TAU, 0)) < 0.01
+		for j in 360:
+			var y := Horizon.skyline(style, 1.0, TAU * j / 360.0, j % 3)
+			low = minf(low, y)
+			high = maxf(high, y)
+	check(low >= 4.0 and high <= 190.0 and closes, "all six kinds of skyline close into a ring and stay between 4 and 190 m (%.0f to %.0f m)" % [low, high])
 	check(Horizon.HILL_R < 560.0 and Horizon.HILL_R > 520.0, "the hill ring sits inside the camera's 560 m far plane and beyond the 520 m fog (%.0f m)" % Horizon.HILL_R)
 	var parent := Node3D.new()
 	root.add_child(parent)
@@ -269,7 +328,7 @@ func test_horizon() -> void:
 	for it in items:
 		tris += triangle_count(it["mesh"])
 		bad += inside_out(it["mesh"])
-	check(items.size() == 2 and tris < 2500, "the backdrop is two draw calls and under 2,500 triangles (%d meshes, %d triangles)" % [items.size(), tris])
+	check(items.size() == 1 and tris < 6000, "the backdrop is one draw call and under 6,000 triangles (%d meshes, %d triangles)" % [items.size(), tris])
 	check(bad == 0, "no backdrop triangle is inside-out")
 	Horizon.follow(h, Vector3(120.0, 5.0, -340.0), 640.0, 1.0)
 	var r: Node3D = h["root"]
@@ -330,6 +389,6 @@ func test_scenes() -> void:
 	check(not r.hud.visible, "H hides them again")
 	check(r.fps_label.get_parent() == r.hud and r.title_label.get_parent() == r.hud and r.controls.get_parent() == r.hud, "the title, FPS and controls lines are all inside the hidden group")
 	check(r.perf_panel.get_parent() == r.overlay, "F3's frame-time panel is not in the group, so it still works with the panels hidden")
-	check(r.stream.tree_meshes.size() == 3, "the road stream holds the three tree species")
+	check(r.stream.field.cells.size() >= 9, "the plant field holds the loaded cells' trees (%d cells)" % r.stream.field.cells.size())
 	r.queue_free()
 	await process_frame

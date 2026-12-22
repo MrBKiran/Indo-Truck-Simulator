@@ -42,13 +42,16 @@ const TABLE := {
 	"owner_mode": {"keys": [KEY_M]},
 	"rest": {"keys": [KEY_V]},
 	"traffic": {"keys": [KEY_Y]},
+	# How the road scene looks.
+	"region": {"keys": [KEY_O]},
+	"quality": {"keys": [KEY_F2]},
 }
 
 # Actions handled as one-shot presses. The analogue ones (throttle, brake, steering) are polled.
 const PRESS_ACTIONS := ["reverse", "park", "interact", "camera", "cargo_forward", "cargo_back",
 	"save", "load", "load_auto", "reset", "bench", "resolution", "perf", "hud", "wet", "quit",
 	"scene", "spawn_1", "spawn_2", "spawn_3", "autopilot", "road_load", "credits",
-	"next_order", "owner_mode", "rest", "traffic"]
+	"next_order", "owner_mode", "rest", "traffic", "region", "quality"]
 
 static func install() -> void:
 	for action in TABLE:

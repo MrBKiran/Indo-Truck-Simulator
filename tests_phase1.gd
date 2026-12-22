@@ -170,12 +170,12 @@ func test_yard() -> void:
 	y.view = 0
 	key(y, KEY_C)
 	y.refresh(0.01)
-	check(y.view == 1 and y.dashboard.visible and not y.truck.visible and y.cab_dash.st.has("kmh") and not y.bottom_nodes[0].visible, "the cab view shows the right-hand-drive cab and hides the bottom panel")
+	check(y.view == 1 and y.dashboard.visible and (y.cam.cull_mask & 2) == 0 and y.truck.visible and y.cab_dash.st.has("kmh") and not y.bottom_nodes[0].visible, "the cab view shows the right-hand-drive cab and hides the bottom panel")
 	var eye: Vector3 = y.cam.position - y.truck.position
 	check(eye.x > 0.3 or absf(y.drive.yaw) > 0.1, "the cab camera sits on the right-hand side of the cab")
 	Input.action_press("rear_view")
 	await process_frame
-	check(y.rear and y.rear_frame.visible and not y.truck.visible and not y.dashboard.visible, "holding Z shows the rear view")
+	check(y.rear and y.rear_frame.visible and (y.cam.cull_mask & 2) == 0 and not y.dashboard.visible, "holding Z shows the rear view")
 	var back: Vector3 = y.cam.position - y.truck.position
 	check(back.z > 3.0, "the rear camera is behind the truck")
 	Input.action_release("rear_view")

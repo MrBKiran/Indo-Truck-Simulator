@@ -4,8 +4,13 @@ extends Node3D
 
 const Drive = preload("res://drive.gd")
 const Art = preload("res://art.gd")
+const Look = preload("res://core/look.gd")
+const SkyRig = preload("res://core/sky_rig.gd")
+const Horizon = preload("res://core/horizon.gd")
+const YARD_MINUTES := 580.0                 # the yard is always at 9:40 on a clear morning
 const CabHud = preload("res://cab_hud.gd")
 const CabInterior = preload("res://core/cab_interior.gd")
+const Mirrors = preload("res://core/mirrors.gd")
 const Controls = preload("res://core/controls.gd")
 const SaveStore = preload("res://core/save_store.gd")
 const Money = preload("res://core/money.gd")
@@ -24,6 +29,7 @@ var dashboard: Control
 var cab3d := {}                     # the 3D cab interior (core/cab_interior.gd), a child of the camera
 var rear_frame: Control
 var cab_dash: Control
+var mirrors = Mirrors.new()
 var controls: Label
 var info: Label
 var job_label: Label
@@ -56,6 +62,7 @@ var bench_z := 0.0
 var bench_time := 0.0
 var ring := PackedFloat32Array()
 var ring_i := 0
+var rig := SkyRig.new()
 var ring_n := 0
 var stats_t := 0.0
 var last_ms := 0.0
@@ -65,13 +72,17 @@ var autosave_wait := 0.0
 func _ready() -> void:
 	Controls.install()
 	ring.resize(RING)
+	Look.set_region(Look.region_for_map("nh48_sira"))
 	truck = art.build(self)
+	Look.apply_quality(Look.quality, art.light[0], get_viewport())
+	rig.setup(self, art.light[0], art.light[1], art.light[2], art.horizon)
 	cam = Camera3D.new()
 	add_child(cam)
-	cam.far = 330.0
+	cam.far = 560.0
 	cam.near = 0.10
 	cam.current = true
 	cab3d = CabInterior.build(cam)
+	mirrors.setup(self, truck, cab3d["mirrors"])
 	make_hud()
 	bind_world()
 	refresh(0.0)
@@ -116,12 +127,7 @@ func make_hud() -> void:
 	overlay.add_child(dashboard)
 	dashboard.size = overlay.size
 	dashboard.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var frame := CabHud.new()
-	frame.layer = "frame"
-	dashboard.add_child(frame)
-	cab_dash = CabHud.new()
-	cab_dash.layer = "dash"
-	dashboard.add_child(cab_dash)
+	cab_dash = cab3d["panel"]                         # the gauges are part of the 3D cab
 	# Rear view bezel.
 	rear_frame = CabHud.new()
 	rear_frame.layer = "rear"
@@ -412,9 +418,9 @@ func refresh(dt: float) -> void:
 	else:
 		art.set_pose(veh.pitch, veh.roll, veh.sag)
 		art.freight.position.z = clampf((drive.contract.cargo_pos_mm - 3500) / 1000.0, -1.0, 1.0) * 0.3
-	truck.visible = which != 1 and not rear_now
 	dashboard.visible = which == 1 and not rear_now
 	cab3d["root"].visible = which == 1 and not rear_now
+	mirrors.update(cam, which == 1 and not rear_now, which == 1 or rear_now)
 	CabInterior.set_wheel(cab3d["wheel"], 0.0 if running else veh.wheel / drive.spec.lock_rad)
 	rear_frame.visible = rear_now
 	var v: float = 212.0/35.0 if running else drive.speed
@@ -444,6 +450,10 @@ func refresh(dt: float) -> void:
 				cam.position = focus + Vector3(0,24,0.08)
 				cam.look_at(focus,Vector3.FORWARD)
 				cam.fov = 52.0
+	art.field.update(Vector2(cam.position.x, cam.position.z))
+	Horizon.follow(art.horizon, cam.position, 0.0, dt)
+	rig.apply(YARD_MINUTES, 43, {"cloud": 0.15}, cam.position)
+	rig.follow(focus, angle, 0.0)
 	fps_label.text = "%d FPS     %.1f ms" % [int(Engine.get_frames_per_second()),last_ms]
 	info.text = "%s    B Test    G Res" % resolution_text()
 	banner.text = note if ttl > 0.0 else report
@@ -475,6 +485,7 @@ func refresh(dt: float) -> void:
 	else:
 		job_label.text = "A   /   Collect 8 t of spares" if drive.job == 0 else "B   /   Deliver 8 t of spares"
 	if in_cab:
+		CabInterior.tick(cab3d)
 		cab_dash.set_state({
 			"kmh": absf(v) * 3.6, "rpm": veh.rpm, "gear": veh.gear, "gear_text": gear,
 			"wheel": veh.wheel / drive.spec.lock_rad, "fuel": veh.fuel_l / drive.spec.tank_l,

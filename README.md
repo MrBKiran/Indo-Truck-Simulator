@@ -1,6 +1,6 @@
 # Indo Truck Simulator
 
-An original, unbranded Indian truck-driving simulator prototype for Godot 4.8 (GDScript, Compatibility renderer), built for low-end laptops. It was first called "India by Truck", and its design notes still use that name. It is early and deliberately low-poly. A "look pass" after Phase 2 replaced the box-stack truck, the flat cab overlay, the pine trees and the grey toll booths with modelled versions (see **The look pass** below), but it is still a small prototype, not a finished-looking game.
+An original, unbranded Indian truck-driving simulator prototype for Godot 4.8 (GDScript, Compatibility renderer), built for low-end laptops. It was first called "India by Truck", and its design notes still use that name. It is early: one short road, one truck. The scenery uses photographed surfaces, sun shadows and the soils and plants of 14 regions of India (see **How it looks** below), but it is a small prototype and does not match a big studio game such as Euro Truck Simulator 2.
 
 * **The practice yard (Phase 1).** A fictional yard with a loading bay, a toll and a delivery. It has a driving model, collision, a right-hand-drive cab, axle-load checks, rupee accounting in whole paise and recoverable saves.
 * **The NH 48 pilot (Phase 2).** A 3.65 km stretch of the real NH 48 near Sira, Karnataka, built from OpenStreetMap roads and SRTM elevation by an offline pipeline. It has two carriageways with left-hand traffic, bridges with a road passing under one, a median barrier, one junction with a slip road to a roadside service facility (a fictional dhaba), signs, markings, terrain and tree and pole scenery, all streamed in 250 m cells.
@@ -24,13 +24,13 @@ Everything that is not map data (truck numbers, money, speeds, road widths, sign
 
 1. Download the standard [Godot 4.8 editor for Windows](https://godotengine.org/download/windows/) (x86_64) and extract it.
 2. In the Project Manager click **Import**, choose this folder's `project.godot`, then open it. The Compatibility renderer is already selected.
-3. Press **F5**. Click inside the game window to give it keyboard focus.
+3. Press **F5**. Click inside the game window to give it keyboard focus. The first opening takes a little longer, because Godot prepares the pictures in `textures/`. (From a command line: `godot --headless --path . --import`, once.)
 
 No Python, Blender, .NET, map download or internet connection is needed to play. Python 3 (standard library only) is needed only to rebuild the map or run the map tests.
 
 ## Controls
 
-The game starts in the practice yard. Press **N** to go to the NH 48 road and **N** again to come back.
+The game starts on the NH 48 road, in the driver's seat at Depot A. Press **N** to go to the practice yard and **N** again to come back.
 
 The screen is clean by default: the title, FPS, speed, wallet and controls panels are hidden, and only a small "H Show the info panels" reminder, short event messages (loading, tolls, damage) and the map credit remain. Press **H** whenever you want the panels; the yard's job instructions and your wallet are in them. **F3** still shows the frame-time panel on its own, and the **B** test turns the panels on while it runs because its countdown is in them. In the driver's seat the speedometer and gauges are on the dashboard anyway.
 
@@ -45,6 +45,7 @@ The screen is clean by default: the title, FPS, speed, wallet and controls panel
 | Z (hold) | Left bumper | Rear view |
 | H | Left stick click | Show or hide the info panels (title, heading, speed, wallet, controls, FPS) |
 | N | | Switch between the yard and the NH 48 road |
+| F2 | | Graphics quality on the road: low, medium (the default), high |
 | F3 | | Frame-time monitor |
 | F4 | | Wet or dry road |
 | G | | Switch 1280 × 720 and 960 × 540 |
@@ -68,13 +69,14 @@ The screen is clean by default: the title, FPS, speed, wallet and controls panel
 | 1, 2, 3 | | Practice starts: northbound start, southbound start, northbound before the dhaba exit |
 | Tab | Back | Back to the start at Depot A. All four of these jumps refill the tank and clear damage for free, and leave the order and the books alone |
 | T | | Practice cargo (empty or 8,000 kg). It does nothing once an order is on board |
+| O | | Show the road in the look of the next region of India (scenery only) |
 | F1 | | Map credits |
 
 The controller layout is in `core/controls.gd`. It has not been tested on real controller hardware.
 
 ## The NH 48 pilot
 
-Press **N**, then **3**, and drive north. A slip road takes you off the northbound carriageway to the dhaba (the route from the start of the carriageway is about 2 km). The facility has an entry road, an aisle with angled bays and an exit road. The bays are park-only: there is nothing to load or buy yet. Pressing **2** puts you on the other carriageway. Both carriageways are one-way, so there is no way across the median except by the two turn-around roads at the ends. The HUD shows the compass heading, the road's gradient under the truck and its height in metres.
+Press **3** and drive north. A slip road takes you off the northbound carriageway to the dhaba (the route from the start of the carriageway is about 2 km). The facility has an entry road, an aisle with angled bays and an exit road. In a bay you can stop for a meal. Pressing **2** puts you on the other carriageway. Both carriageways are one-way, so there is no way across the median except by the two turn-around roads at the ends. The HUD shows the compass heading, the road's gradient under the truck and its height in metres.
 
 What you will see: the carriageway names are real (NH 48 toward Chitradurga or toward Tumakuru), the signs and markings are English only and follow a simple original design, and the road beside a bridge is walled by a parapet you cannot drive through. Roads that end inside the pilot area are closed by a barrier and a ROAD CLOSED board. Real brand names from the map data (fuel stations, restaurants) are deliberately not shown.
 
@@ -99,11 +101,12 @@ python -I tools/map/compile_corridor.py --config tools/map/corridors/nh48_sira.j
 * Map data © OpenStreetMap contributors, available under the [Open Database Licence](https://www.openstreetmap.org/copyright). The game shows this on screen and under **F1**. The compiled map in `map/nh48_sira/` is a derived database and stays under the ODbL.
 * Elevation: SRTM 1 arc-second data (NASA/USGS, public domain) as served by the AWS Terrain Tiles dataset.
 * Made with the [Godot Engine](https://godotengine.org/license/) (MIT licence).
-* The game's own code, truck, yard, signs and the "RAAHI DHABA" are original and fictional.
+* Surface, plant, leaf and sky photos: [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), all CC0 (public domain). `tools/assets/sources.json` lists every file, its page and its checksum. The game ships smaller versions in `textures/`.
+* The game's own code, truck, vehicles, buildings, yard, signs and the "RAAHI DHABA" are original and fictional.
 
 ## The first delivery on the road
 
-Press **N** to go to the road. You start in the driver's seat at 08:00 on a February morning, on Depot A's access road, with the yellow bay 104 m ahead. The GPS card at the bottom left says where to go. All sites, prices and rules are fictional game content laid on the real map (`data/road_job.json`, `data/economy.json`).
+You start in the driver's seat at 08:00 on a February morning, on Depot A's access road, with the yellow bay 104 m ahead. The GPS unit on the dashboard says where to go (in the outside views it is a card at the bottom left). All sites, prices and rules are fictional game content laid on the real map (`data/road_job.json`, `data/economy.json`).
 
 1. **Load.** Drive into the yellow bay, stop, press **Space** (parking brake) and wait a moment, then press **Enter**. The prompt in the middle of the screen tells you what Enter will do. The first order is crated spares, 8,000 kg, due in 5 hours of game time. If the load would overload an axle, Enter refuses. **J** changes to another order while nothing is loaded: cement (9,000 kg), onions (6,000 kg, due in 3.5 hours) or, from Depot B, steel bars back to Depot A, or an empty return.
 2. **Drive to Depot B.** The pilot road is 3.65 km, but the haul stands for 120 km: the game clock runs faster than real time while you drive, and the tank empties at the matching rate. The deadline is in game time. A late delivery pays 10 % less.
@@ -111,7 +114,7 @@ Press **N** to go to the road. You start in the driver's seat at 08:00 on a Febr
 4. **Fuel and food.** The fuel station's cyan bay sells diesel at INR 90 a litre, and the dhaba's angled bays serve a meal for INR 120 and 20 game minutes. Park, wait, press **Enter**. **V** rests for an hour of game time.
 5. **Unload.** Park in Depot B's bay and press **Enter**. The delivery is paid once, in whole paise, to your driver account (employed) or the company (owner). Pressing Enter again changes nothing.
 
-**GPS.** The card shows the next instruction (arrow, distance, "make a U-turn", "take the slip road") and, under it, the game clock, the weather and the temperature. It always finds a legal route, including after a missed turn. With **H** the info panels also show the order, wallet and mode.
+**GPS.** The card shows the next instruction (arrow, distance, "make a U-turn", "take the slip road") and, under it, the game clock, the weather and the temperature. After a missed turn it looks for a new legal route. With **H** the info panels also show the order, wallet and mode.
 
 **Day, night and weather.** The sky, sun and fog follow the game clock and the day of the year; the headlights come on at dusk and in heavy rain. Weather is generated from a seeded monthly table (rain chance and amount, cloud, temperature) and is the same every run; **F4** forces a shower. Rain draws streaks and a wet road, cuts the visibility with fog, and lowers grip (stopping takes longer).
 
@@ -129,21 +132,22 @@ Press **N** to go to the road. You start in the driver's seat at 08:00 on a Febr
 
 ### The cab
 
-Press **C** to cycle the chase (top) view, the driver's seat and the overhead view. The NH 48 road opens in the driver's seat; the yard opens in the chase view.
+Press **C** to cycle the chase (top) view, the driver's seat and the overhead view. The road opens in the driver's seat; the yard opens in the chase view.
 
-The driver's seat is a right-hand-drive cab built in 3D: a headliner and sun visors, window pillars and trim, an instrument hood, a dashboard with demister slots, a radio, vents, a row of switches (amber and red hazard rockers), a glove box, hanging charms (tassels, a marigold garland, a lemon and chillies on a string) and a steering wheel that turns with your steering. A speedometer, a tachometer, fuel and rear-axle load gauges and the parking, reverse, slip, load, fuel and damage lamps are drawn on the instrument face as a 2D overlay. The mirrors are frames with a fixed painted picture, not live images: live mirrors would need a second camera, which this laptop cannot afford yet, so use **Z** for a rear view.
+The driver's seat is a right-hand-drive cab built in 3D and lit by the same sun as the road: an instrument hood with a speedometer, tachometer, fuel and axle-load gauges and warning lamps, a leather steering wheel that turns with your steering, a GPS unit, a radio, vents and switches, a fringe and hanging charms, and wipers that move in the rain. The mirrors on both doors show a live view behind the truck (at medium and high quality; at low quality they are off). They are refreshed one at a time, a few times a second, to save work.
 
-### The look pass
+### How it looks
 
-Added after Phase 2 in response to feedback that the first prototype looked like boxes. Everything is original, low-polygon and built in code (no downloaded art):
+Rebuilt after feedback that the flat, untextured style looked nothing like a real truck simulator. Shapes are still built in code; the surfaces are photos.
 
-* **The truck** (`core/truck_model.gd`, about 4,000 triangles, 8 draw calls): a cab-over-engine rigid truck with a raked windscreen, grille, headlamps and indicators, sun visor with marker lamps, wing mirrors, steps, a chassis with springs, axles, tank, battery box and silencer, an open body with teal side boards, ribs and a headboard, a tarpaulin load with ropes, a "HORN OK PLEASE" tailboard, tail lamps, mud flaps, a striped under-run bar, a fictional number plate, and tyres with tread, rims and (at the back) dual wheels. It is unbranded and not a copy of any real truck.
-* **The cab** (`core/cab_interior.gd`): described above.
-* **Trees** (`core/prop_models.gd`): a round shade tree, a flat-topped umbrella tree and a coconut palm, about 60 triangles each. On the road, each 250 m cell gets one species, so you pass groves instead of a random mix.
-* **Ground, sky and distance** (`core/road_mesh.gd`, `core/horizon.gd`, `road.gd`): straw-coloured dry grass with red-soil patches and some irrigated green, a sky gradient, a ring of hazy hills and a few clouds that follow the camera, so the horizon is never a bare line. This is a generic "Deccan plateau" look, not a survey of what lies beside this road.
-* **The toll plaza** (`core/prop_models.gd`, yard only): two booth islands with crash drums and painted kerbs, glassed booths with counters and roofs, a box-girder gantry with a hung "TOLL Y1" panel, a lane signal, a transponder reader and a concrete apron with white bars across the approaches. It is a fictional plaza, one mesh and one draw call.
+* **Light** (`core/sky_rig.gd`, `shaders/`): photographed skies for clear, overcast, dusk and night, sun shadows near the truck, haze with distance, wet roads, and headlights that light the road.
+* **Regions of India** (`data/regions.json`): 14 looks. Red, black, alluvial, laterite, desert and mountain soils; the Deccan, the Thar, the Aravalli and Vindhya hills, the Ganga plain, the Himalaya, Ladakh, the Western Ghats, the north-east, the Eastern Ghats, both coasts and the islands. Each has its own soil, crops, trees, hills on the horizon and haze. The Sira road uses the red Deccan look. **O** shows the same road in the other looks: this is a preview of the scenery, **not** a map of those places, and the choices are art direction, not survey data.
+* **Plants** (`core/plants.gd`, `core/plant_field.gd`): 19 kinds, from neem, mango and coconut to deodar, bamboo, grass and scrub. Near ones are 3D; distant ones are pictures.
+* **Vehicles** (`core/truck_model.gd`, `core/traffic_models.gd`): the player's truck, about 12,700 triangles, and eight kinds of traffic with curved bodies, glass, wheels and lamps, up to about 5,000 triangles each. All are unbranded.
+* **Buildings** (`core/site_models.gd`, `core/prop_models.gd`, `art.gd`): depots, fuel station, toll plazas with a steel canopy, and the yard's sheds, containers and booths.
+* **Quality** (`core/look.gd`): **F2** steps through low (no shadows, no mirrors, no grass), medium and high.
 
-The look pass itself added no traffic, weather, day and night, GPS or road tolls; Phase 3 has since added those to the NH 48 road. Regions, seasons that change the scenery, live mirrors, working wipers and indicators, and sound are still missing.
+Seasons that change the scenery, working indicators, and sound are still missing.
 
 ### Money, jobs and saves
 
@@ -170,25 +174,23 @@ godot --path . --script res://tools/road_bench.gd -- highway cab   # from the dr
 
 ### What was measured
 
-Measured on 2026-12-21, after the look pass, on the development laptop: Intel Core i7-6500U, Intel HD Graphics 520, 11.9 GB RAM, Windows 10, Godot 4.8 Compatibility renderer (which on this PC runs through ANGLE and Direct3D 11). Vsync is off, so frame rate is not capped. The runs went one after another with nothing else started by me; I did not record the power plan or what else was open this time. The target is 30 fps; every run below is far above it, but **the scenes are small and this laptop's numbers have swung a lot between sessions**, so read them as a range, not a promise. "Chase" is the top view the benchmark always used; "cab" is the driver's-seat view the road now opens in (`-- cab`). The test always runs with the info panels shown; the game now hides them by default, which should cost a little less, but I have not measured that.
+Measured on 2026-12-22 with the new look at medium quality, on the development laptop: Intel Core i7-6500U, Intel HD Graphics 520, 12 GB RAM, Windows 10, Godot 4.8 Compatibility renderer (ANGLE, Direct3D 11), vsync off. Each run is 30 s of scripted driving after 5 s of warm-up, one after another. The target is 30 fps, which is 33 ms per frame.
 
-| Scene | Resolution | Runs: avg fps | Median ms | p99 ms | Worst frame ms | Frames over 33 ms |
+| Scene | Resolution | Avg fps | Median ms | p99 ms | Worst frame ms | Frames over 33 ms |
 | --- | --- | --- | --- | --- | --- | --- |
-| Practice yard | 1280 × 720 | 158.1, 153.5, 162.8 | 5.9, 6.3, 5.5 | 9.7, 10.1, 10.1 | 42.4, 20.1, 21.8 | 1, 0, 0 |
-| Practice yard | 960 × 540 | 233.1, 228.0, 231.6 | 4.2, 4.3, 4.2 | 5.9, 6.4, 6.1 | 8.5, 9.3, 9.5 | 0, 0, 0 |
-| NH 48 junction, chase | 1280 × 720 | 163.7, 163.2, 163.5 | 5.9, 6.0, 6.0 | 9.9, 8.9, 9.3 | 23.4, 19.4, 13.3 | 0, 0, 0 |
-| NH 48 junction, chase | 960 × 540 | 179.4 | 5.4 | 8.0 | 13.4 | 0 |
-| NH 48 long carriageway, chase | 1280 × 720 | 171.9, 172.7, 170.7, 169.2 | 5.6, 5.6, 5.7, 5.8 | 8.1, 7.9, 8.1, 9.6 | 50.9, 46.1, 48.7, 48.6 | 1, 1, 1, 1 |
-| NH 48 long carriageway, chase | 960 × 540 | 190.3, 187.4 | 5.1, 5.1 | 7.7, 8.2 | 33.6, 33.7 | 1, 1 |
-| NH 48 junction, cab | 1280 × 720 | 128.8, 127.7 | 7.6, 7.7 | 10.7, 10.7 | 15.0, 17.2 | 0, 0 |
-| NH 48 long carriageway, cab | 1280 × 720 | 132.5, 132.2 | 7.4, 7.4 | 10.3, 10.4 | 53.1, 52.3 | 1, 1 |
-| NH 48 long carriageway, cab | 960 × 540 | 136.6 | 7.2 | 10.8 | 36.8 | 1 |
+| Highway, driver's seat, medium traffic | 1280 × 720 | 65.2, 65.2 | 15.0, 15.1 | 23.9, 24.8 | 34.9, 31.1 | 1, 0 |
+| Highway, chase view, medium traffic | 1280 × 720 | 72.1 | 13.8 | 20.1 | 29.1 | 0 |
+| Highway, driver's seat, medium traffic, rain | 1280 × 720 | 61.7 | 16.0 | 25.2 | 29.2 | 0 |
+| Highway, driver's seat, medium traffic | 960 × 540 | 75.3 | 13.0 | 21.4 | 37.9 | 2 |
+| Highway, driver's seat, medium traffic, night (*) | 1280 × 720 | 57.4 | 18.2 | 28.6 | 50.2 | 5 |
+| Junction, chase view, no traffic (*) | 1280 × 720 | 72.4 | 13.6 | 21.8 | 53.2 | 2 |
+| Practice yard (*) | 1280 × 720 | 82.5 | 12.1 | 14.5 | 20.9 | 0 |
 
-* **Yard against the Phase 1 baseline** (186.3, 185.4, 182.2 fps at 720p; 197.4, 209.5, 204.0 at 540p): at 720p the yard is now about 12 to 16 % lower, at 540p about 10 to 15 % higher. The two disagree in direction, and the same code gave anything from 129 to 193 fps in the last session, so these runs cannot say whether the new toll plaza and trees cost anything. They only show the yard is still far above 30 fps.
-* **NH 48, chase view**, scripted autopilot drive of the whole pilot, 30 s measured after 5 s of warm-up: 75 to 81 draw calls on average (peak 92 to 94), 66,000 to 68,500 triangles on average (peak about 82,000 to 83,800), 65 to 66 MB static memory, 30 road cells loaded at a time. The look pass changed two things here. Draw calls fell from 97 to 104 (the figure before the look pass) because the truck is now 8 draw calls instead of about 35 separate parts. Triangles roughly doubled (from 30,900 to 32,700 before) because each tree went from about 20 to about 60 triangles and the truck, backdrop and clouds are richer. The frame rate in the same view was 163 to 172 fps, against 130 to 167 before, so nothing here shows a slowdown.
-* **NH 48, cab view** costs more: 141 to 146 draw calls on average and about 128 to 133 fps at 720p, and 137 fps at 540p, hardly faster than 720p. That points at the CPU rather than the pixels, most likely the 2D dashboard and HUD, which draw about 60 extra items every frame. It is about four times the 30 fps target, so it is not urgent, but it is the first thing to optimise. Before this session the cab view was never benchmarked.
-* The physics step averaged 0.65 to 1.23 ms (worst 4.94 ms). A worker-thread cell build took up to 19.9 ms and the main-thread part of a cell swap up to 6.6 ms. Every long-carriageway run has one slow frame of 34 to 53 ms; the junction runs have none. I have not investigated it.
-* Not measured: traffic, weather, a busy city, a longer map, a cold start, the overhead view, the rear view, or any other computer.
+(*) Measured before the last speed fixes (vehicle and building models are now made while the road loads, and far traffic decides less often). Before those fixes the highway with traffic ran at 51 to 53 fps with 84 to 136 frames over 33 ms and one frame of 378 ms.
+
+* **The new look costs speed.** The old flat look ran the same scenes at about 100 to 170 fps. That was the price of photo surfaces, shadows, plants and live mirrors.
+* This laptop's numbers have varied by up to two times with what else it is doing. If the game is not smooth, press **F2** for low quality or **G** for 960 × 540.
+* Not measured: low and high quality, high traffic, the other region looks, the overhead view, or any other computer.
 
 ## Run the automated checks
 
@@ -202,9 +204,11 @@ Use `-Godot <path>` if the console executable is not on your PATH. It runs:
 * `tests_phase1.gd`, 131 checks: axle overload, cargo-dependent acceleration, braking distance, steering, collision, ledger idempotence, duplicate delivery payment, duplicate toll deduction, owner and employee accounts, save and load integrity, real-distance against compressed-distance timing, input actions and the yard scene.
 * `tests_phase3.gd`, 166 checks on the road delivery: bay rules, order and site data, loading, tolls, employee and owner deliveries, fuel and the meal, the business clock and the 120 km scale, save and restore (including tampered saves), GPS guidance, the sun, the weather and its effect on braking, traffic (overlaps, following, lane changes), a whole delivery driven from Depot A to Depot B on the map, and the real road scene stepped by hand through its keys.
 * `tests_phase2.gd`, 106 checks on the compiled map: data contract and licences, tampering refusal, ground and left-hand traffic, bridge decks and the road beneath, gradients, routing (including hairpin-aware missed-turn routes), mesh winding and seams, the collision grid against brute force, driving both carriageways end to end, the junction and the dhaba, impacts with the median, a closure and a parapet, streaming and the road scene's keys.
-* `tests_look.gd`, 52 checks on the look pass: the mesh builder, the truck (triangle budget, size envelope, hub positions, tyre size, a detailed rear, no inside-out triangles), the 3D cab and its steering wheel, the three tree species and their per-cell choice, the toll plaza (nothing under 3.6 m that the truck could not collide with) and the horizon backdrop, the cab views in both scenes, and the H key for the info panels.
+* `tests_look.gd`, 61 checks on the look: the mesh builder, the truck, the cab and its steering wheel, all 19 plants, the 14 regions, every traffic vehicle (length against its collision box, no inside-out triangles), the depot, fuel station and toll canopy, the yard's toll plaza (nothing under 3.6 m that the truck could not collide with), the horizon, the views in both scenes, and the H key.
 * `acceptance.py` (7) and `acceptance_phase1.py` (5): independent reference calculations that use no game code.
 * `tools/map/` Python tests (34): geodesy, DEM and alignment helpers, and the pipeline itself (the compiler is run twice and must produce identical bytes, the shipped map must equal a fresh compile, and tampered input must be refused). The compile tests are skipped, not passed, when the raw downloads are not present.
+
+Up to three suites run side by side; `tests_phase3.gd` runs alone because it times the traffic code (`-Jobs 1` runs everything one by one).
 
 The tests run without a window, so they check rules and scene state, not how the game looks or how fast it renders.
 
@@ -217,7 +221,10 @@ The tests run without a window, so they check rules and scene state, not how the
 | `core/vehicle.gd`, `core/vehicle_spec.gd` | Driving model: torque curve, automatic gearbox, traction, braking, steering, body motion. |
 | `core/road_map.gd` | Loads and checks a compiled map; surface lookup; one-way routing with hairpin costs; drive plans. |
 | `core/road_mesh.gd`, `core/road_mat.gd`, `core/road_stream.gd`, `core/road_ground.gd` | Road and terrain meshes per cell, the road texture, background streaming, the truck's contact with the ground. |
-| `core/mesh_kit.gd`, `core/truck_model.gd`, `core/cab_interior.gd`, `core/prop_models.gd`, `core/horizon.gd` | The look pass: the mesh builder, the truck, the 3D cab, trees and the toll plaza, the hills and clouds. |
+| `core/look.gd`, `data/regions.json`, `shaders/`, `textures/` | Shared photo materials, regions of India, quality levels. |
+| `core/plants.gd`, `core/plant_field.gd` | Trees, bushes and grass. |
+| `core/mesh_kit.gd`, `core/truck_model.gd`, `core/cab_interior.gd`, `core/mirrors.gd`, `core/prop_models.gd`, `core/horizon.gd` | The mesh builder, the truck, the 3D cab and its live mirrors, the yard's toll plaza, the hills. |
+| `tools/assets/` | Downloads the CC0 photos (with checksums) and makes the pictures in `textures/`. Not needed to play. |
 | `core/autodrive.gd`, `core/collision.gd` | The autopilot (pure pursuit); box collision with a grid broad phase. |
 | `core/axle.gd`, `core/ledger.gd`, `core/money.gd`, `core/contract.gd`, `core/toll.gd`, `core/economy.gd`, `core/business_clock.gd` | Axle loads, paise accounting, the job state machine, game time. |
 | `core/road_run.gd`, `core/bay.gd` | Phase 3: the road delivery (orders, sites, tolls, fuel, meal, rest, save and restore) and the parking-bay rule. |
@@ -235,14 +242,14 @@ When you export the game, include `*.json` and `*.txt` or the `data` and `map` f
 
 ## Known limitations
 
-* The road is 3.65 km long and nearly flat (the steepest 30 m is about 3.4 %). The haul stands for 120 km, so the clock and the fuel gauge move much faster than the road goes by. There is one region with one generic plateau look: no other regions, and the season changes the weather and the sun but not the scenery.
+* The road is 3.65 km long and nearly flat (the steepest 30 m is about 3.4 %). The haul stands for 120 km, so the clock and the fuel gauge move much faster than the road goes by. Only the scenery changes between the region looks: there is one real road, and the season changes the weather and the sun but not the plants.
 * Traffic keeps to the two carriageways. It does not use the slip road, the depot roads or the dhaba, and there are no pedestrians, animals, traffic police or fines.
 * There is no fatigue model: resting only moves the clock. There is no sound.
-* The look pass has been judged only from screenshots and by tests of the geometry. Nobody has played it and said it feels right.
+* The look has been judged only from screenshots and by tests of the geometry. Nobody has played it and said it feels right. The verge plants are sparse, vehicles have no drivers behind the glass, and signs are plain.
 * The practice jumps (**1**, **2**, **3**, **Tab**) refill the tank and clear damage without charging for it. Damage has no repair cost yet.
 * The autopilot's route after a missed turn contains a sharp (up to 85°) local turn that is fine for a truck here but has not been judged by a driver.
 * Where a side road runs alongside the carriageway at a slightly different height, the truck's height can step by about 0.12 m for a few frames (seen at one southbound side road). The grade it reports can be a few percent off for a few metres at joints.
-* The map is an unreviewed snapshot (see above). Signs are English only. Mirrors are frames with a painted picture, not live images, and the gauges are a 2D overlay on the 3D dashboard. Headlights work on the road (they switch themselves on at dusk and in heavy rain; there is no manual switch). Wipers and indicators are shapes only and do nothing.
+* The map is an unreviewed snapshot (see above). Signs are English only. Headlights work on the road (they switch themselves on at dusk and in heavy rain; there is no manual switch). Indicators are shapes only and do nothing.
 * The driving numbers are plausible design targets, not measurements of any real vehicle.
 * Frame times were measured only on the development laptop, on small scenes, with a scripted drive.
 

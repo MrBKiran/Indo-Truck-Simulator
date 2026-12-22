@@ -8,7 +8,10 @@ const RoadMap = preload("res://core/road_map.gd")
 const RoadMesh = preload("res://core/road_mesh.gd")
 const RoadMat = preload("res://core/road_mat.gd")
 const Collision = preload("res://core/collision.gd")
-const PropModels = preload("res://core/prop_models.gd")
+const Look = preload("res://core/look.gd")
+const Plants = preload("res://core/plants.gd")
+const PlantField = preload("res://core/plant_field.gd")
+const MeshKit = preload("res://core/mesh_kit.gd")
 
 var map: RoadMap
 var world: Collision
@@ -23,17 +26,25 @@ var jobs := {}                        # Vector2i -> task id
 var results := {}                     # Vector2i -> build result, filled by workers under `mutex`
 var mutex := Mutex.new()
 var stats := {"built": 0, "freed": 0, "max_apply_ms": 0.0, "apply_ms_total": 0.0, "worker_ms_total": 0.0, "max_worker_ms": 0.0}
-var tree_meshes: Array = []           # three species, see prop_models.gd; one is used for a whole cell
+var region := {}                      # the part of India the land looks like (data/regions.json)
+var field: PlantField                 # detailed trees and grass near the camera
+static var far_quad: ArrayMesh               # one upright picture, for the trees beyond them
 var pole_mesh: ArrayMesh
-var tree_mat: StandardMaterial3D
 var sites = null                      # core/road_sites.gd: the depots, fuel station and toll gantries streamed with the cells
 
 func setup(map_in: RoadMap, world_in: Collision) -> void:
 	map = map_in
 	world = world_in
-	tree_meshes = PropModels.trees()
 	pole_mesh = _make_pole()
-	tree_mat = mats.vertex(true)
+	far_quad = _make_quad()
+	field = PlantField.new()
+	add_child(field)
+	set_region(Look.region_for_map("nh48_sira"))
+
+# Changes the look of the land. Cells already on screen are rebuilt by the caller (unload_all, then load_now).
+func set_region(id: String) -> void:
+	Look.set_region(id)
+	region = Look.region()
 
 # ---------------------------------------------------------------- cell selection
 func cells_around(center: Vector2, r: int) -> Array:
@@ -44,13 +55,6 @@ func cells_around(center: Vector2, r: int) -> Array:
 			out.append(Vector2i(c.x + dx, c.y + dz))
 	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - c).length_squared() < (b - c).length_squared())
 	return out
-
-# The tree species for a whole cell (index into tree_meshes): about two cells in three get the round shade tree, one
-# in six the umbrella tree and one in six coconut palms. One species per cell, picked from the cell's position, so a
-# 250 m patch reads as a grove instead of a mixed bag, and the cell stays a single draw call.
-static func species_for(k: Vector2i) -> int:
-	var h := absi((k.x * 73856093) ^ (k.y * 19349663)) % 6
-	return 0 if h < 4 else h - 3
 
 func cheb(a: Vector2i, b: Vector2i) -> int:
 	return maxi(absi(a.x - b.x), absi(a.y - b.y))
@@ -85,7 +89,7 @@ func _start(k: Vector2i) -> void:
 
 func _work(k: Vector2i) -> void:
 	var t0 := Time.get_ticks_usec()
-	var r := RoadMesh.build_cell(map, k.x, k.y)
+	var r := RoadMesh.build_cell(map, k.x, k.y, region, sites)
 	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
 	mutex.lock()
 	results[k] = r
@@ -129,7 +133,7 @@ func load_now(center: Vector2, r: int) -> void:
 			mutex.lock()
 			results.erase(k)
 			mutex.unlock()
-		_apply(RoadMesh.build_cell(map, k.x, k.y))
+		_apply(RoadMesh.build_cell(map, k.x, k.y, region, sites))
 
 func unload_all() -> void:
 	for k in jobs.keys():
@@ -157,17 +161,17 @@ func _apply(r: Dictionary) -> void:
 		if s.i.size() < 3:
 			continue
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s.arrays())
-		var mat: StandardMaterial3D
+		var mat: Material = Look.solid()
 		if name.begins_with("road|"):
 			mat = mats.road(name.substr(5))
-		else:
-			mat = mats.vertex(name == "terrain")
+		elif name == "terrain":
+			mat = Look.ground()
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
-	_add_trees(root, k)
+	_add_plants(root, k, r["plants"])
 	_add_poles(root, k)
 	_add_signs(root, k)
 	_add_closures(root, k)
@@ -190,30 +194,47 @@ func _free(k: Vector2i) -> void:
 	if n != null:
 		n.queue_free()
 	loaded.erase(k)
+	field.drop(k)
 	stats["freed"] += 1
 
-func _add_trees(root: Node3D, k: Vector2i) -> void:
-	var idx := _outside_sites(map.cell_slot(k, "trees"), 5, true)
-	if idx.is_empty():
+# The detailed plants go to the field round the camera; the distant pictures of all the cell's trees are one MultiMesh.
+func _add_plants(root: Node3D, k: Vector2i, plants: Dictionary) -> void:
+	if plants.is_empty():
 		return
+	field.put(k, plants)
+	var inst := far_node(plants["far"])
+	if inst != null:
+		inst.custom_aabb = AABB(Vector3(k.x * map.cell_m - 12.0, plants["far"][7] - 60.0, k.y * map.cell_m - 12.0), Vector3(map.cell_m + 24.0, 120.0, map.cell_m + 24.0))
+		root.add_child(inst)
+
+# One MultiMesh of upright pictures from core/plants.gd rows (null when there are none). The yard uses it too.
+static func far_node(rows: PackedFloat32Array) -> MultiMeshInstance3D:
+	if rows.is_empty():
+		return null
+	if far_quad == null:
+		far_quad = _make_quad()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = tree_meshes[species_for(k)]
-	mm.instance_count = idx.size()
-	for n in idx.size():
-		var t := idx[n] * 5
-		var sc := map.trees[t + 3]
-		var variant := int(map.trees[t + 4])
-		var basis := Basis(Vector3.UP, float(idx[n]) * 2.399) * Basis.from_scale(Vector3(sc, sc * (0.9 + 0.1 * variant), sc))
-		mm.set_instance_transform(n, Transform3D(basis, Vector3(map.trees[t], map.trees[t + 1], map.trees[t + 2])))
-		mm.set_instance_color(n, [Color(0.95, 1.0, 0.9), Color(0.8, 0.9, 0.6), Color(1.0, 0.9, 0.8)][variant % 3])
+	mm.use_custom_data = true
+	mm.mesh = far_quad
+	mm.instance_count = rows.size() / 20
+	mm.buffer = rows
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
-	inst.material_override = tree_mat
+	inst.material_override = Look.far_trees()
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(inst)
+	return inst
 
+static func _make_quad() -> ArrayMesh:
+	var s := RoadMesh.Soup.new()
+	for q: Array in [[-0.5, 0.0], [-0.5, 1.0], [0.5, 1.0], [0.5, 0.0]]:
+		s.vert(Vector3(q[0], q[1], 0.0), Vector3.BACK, Vector2(float(q[0]) + 0.5, 1.0 - float(q[1])), Color.WHITE)
+	s.tri(0, 1, 2)
+	s.tri(0, 2, 3)
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s.arrays())
+	return m
 # The indices of `idx` whose tree or pole is not inside a site (see core/road_sites.gd). Trees are stored five numbers
 # apiece in map.trees, poles as one Vector3 each in map.poles.
 func _outside_sites(idx: PackedInt32Array, stride: int, is_tree: bool) -> PackedInt32Array:
@@ -245,8 +266,7 @@ func _add_poles(root: Node3D, k: Vector2i) -> void:
 		mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, float(idx[n]) * 1.7), map.poles[idx[n]]))
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
-	inst.material_override = tree_mat
-	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	inst.material_override = Look.solid()
 	root.add_child(inst)
 
 func _add_signs(root: Node3D, k: Vector2i) -> void:
@@ -297,11 +317,11 @@ func _add_labels(root: Node3D, k: Vector2i) -> void:
 		var l := Label3D.new()
 		l.text = str(map.facility.get("name", ""))
 		l.font_size = 64
-		l.pixel_size = 0.022
+		l.pixel_size = 0.009
 		l.shaded = false
 		l.double_sided = false
 		l.modulate = Color(0.25, 0.08, 0.05)
-		l.position = Vector3(float(c[0]) - ev.x * (hz + 0.06), float(b["base"]) + float(b["height"]) * 0.62, float(c[1]) - ev.y * (hz + 0.06))
+		l.position = Vector3(float(c[0]) - ev.x * (hz + 0.02), float(b["base"]) + float(b["height"]) + 0.28, float(c[1]) - ev.y * (hz + 0.02))
 		l.rotation.y = atan2(-ev.x, -ev.y)
 		root.add_child(l)
 
@@ -380,25 +400,23 @@ static func make_sign(sg: Dictionary, m: RoadMat) -> Node3D:
 		root.add_child(l)
 	return root
 
-static func _prism(s: RoadMesh.Soup, base: Vector3, r: float, height: float, sides: int, col: Color) -> void:
-	var top := Vector3(0, height, 0)
-	for k in sides:
-		var a0 := TAU * k / sides
-		var a1 := TAU * (k + 1) / sides
-		var p0 := base + Vector3(cos(a0) * r, 0, sin(a0) * r)
-		var p1 := base + Vector3(cos(a1) * r, 0, sin(a1) * r)
-		var out := Vector3(cos((a0 + a1) * 0.5), 0, sin((a0 + a1) * 0.5))
-		s.quad(p0, p1, p1 + top, p0 + top, out, col)
-
-
+# The tapering concrete pole of an Indian roadside line: cross-arm, brace and three insulators.
 static func _make_pole() -> ArrayMesh:
-	var s := RoadMesh.Soup.new()
-	_prism(s, Vector3.ZERO, 0.1, 8.0, 4, Color(0.5, 0.48, 0.44))
-	var arm := Vector3(0, 7.4, 0)
-	for k in 2:
-		var sx := -1.0 if k == 0 else 1.0
-		var a := arm + Vector3(sx * 0.9, 0, 0)
-		s.quad(a + Vector3(-0.05, 0, -0.05), a + Vector3(0.05, 0, -0.05), a + Vector3(0.05, 0.1, 0.05), a + Vector3(-0.05, 0.1, 0.05), Vector3.UP, Color(0.35, 0.35, 0.36))
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s.arrays())
-	return m
+	var k := MeshKit.new()
+	k.kind = MeshKit.M_CONCRETE
+	var col := Color(0.70, 0.68, 0.63)
+	for f: Array in [[Vector3(1, 0, 0), 0.15, 0.08, 0.10], [Vector3(-1, 0, 0), 0.15, 0.08, 0.10], [Vector3(0, 0, 1), 0.10, 0.07, 0.15], [Vector3(0, 0, -1), 0.10, 0.07, 0.15]]:
+		var out: Vector3 = f[0]
+		var side := Vector3(out.z, 0, -out.x)
+		var top := Vector3(0, 8.2, 0)
+		k.quad(out * float(f[1]) - side * float(f[3]), out * float(f[1]) + side * float(f[3]), top + out * float(f[2]) + side * (0.07 if absf(out.x) > 0.5 else 0.08), top + out * float(f[2]) - side * (0.07 if absf(out.x) > 0.5 else 0.08), out, col)
+	k.quad(Vector3(-0.08, 8.2, -0.07), Vector3(0.08, 8.2, -0.07), Vector3(0.08, 8.2, 0.07), Vector3(-0.08, 8.2, 0.07), Vector3.UP, col)
+	k.kind = MeshKit.M_STEEL
+	var steel := Color(0.40, 0.41, 0.42)
+	k.box(Vector3(0, 7.5, 0.11), Vector3(2.1, 0.09, 0.08), steel)
+	k.tube(PackedVector3Array([Vector3(-0.75, 7.48, 0.11), Vector3(0, 6.8, 0.11)]), 0.02, 3, steel)
+	k.tube(PackedVector3Array([Vector3(0.75, 7.48, 0.11), Vector3(0, 6.8, 0.11)]), 0.02, 3, steel)
+	k.kind = MeshKit.M_GLASS
+	for x: float in [-0.95, 0.0, 0.95]:
+		k.lathe(Vector3(x, 7.55 if x != 0.0 else 8.2, 0.11 if x != 0.0 else 0.0), PackedVector2Array([Vector2(0.05, 0.0), Vector2(0.06, 0.12), Vector2(0.03, 0.2), Vector2(0.0, 0.22)]), 6, Color(0.36, 0.20, 0.14), 1)
+	return k.to_mesh(null)

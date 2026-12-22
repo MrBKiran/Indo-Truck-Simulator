@@ -16,6 +16,7 @@ var pool: Array = []                 # {"root": Node3D, "body": MeshInstance3D, 
 
 func setup(t) -> void:
 	traffic = t
+	Models.warm()
 
 func _slot(i: int) -> Dictionary:
 	while pool.size() <= i:
@@ -24,7 +25,7 @@ func _slot(i: int) -> Dictionary:
 		var lamps := MeshInstance3D.new()
 		for m in [body, lamps]:
 			var mi: MeshInstance3D = m
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if mi == body else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(mi)
 		add_child(root)
 		root.visible = false

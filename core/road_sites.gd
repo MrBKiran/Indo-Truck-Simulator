@@ -32,6 +32,9 @@ func setup(run_in, map_in) -> void:
 	_paint("FUEL", Color("4fd0e0"))
 	for g: Dictionary in run.gates:
 		_gate(g)
+	for it: Dictionary in items:                 # built now, so that no frame of the drive has to wait for one
+		if String(it["kind"]) != "paint":
+			_model(it)
 
 # local (x right, z back) of an object that faces `face` and stands at `origin` -> world plan position
 static func world_of(origin: Vector2, face: Vector2, xl: float, zl: float) -> Vector2:
@@ -140,7 +143,7 @@ func populate(root: Node3D, k: Vector2i, world: Collision) -> Array:
 				var m := _model(it)
 				var mi := MeshInstance3D.new()
 				mi.mesh = m["mesh"]
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 				holder.add_child(mi)
 				holder.position = it["pos"]
 				holder.rotation = Vector3(0.0, float(it["yaw"]), 0.0)

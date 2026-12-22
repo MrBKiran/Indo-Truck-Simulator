@@ -944,8 +944,8 @@ func test_scene() -> void:
 			site_boxes += 1
 	check(site_boxes >= 3, "SCN 03 the loaded cells include solid depot, fuel and gantry bodies (%d boxes)" % site_boxes)
 	r.refresh(0.0)
-	check(r.gps_card.visible and bool(r.gps_info.get("ok", false)), "SCN 04 the GPS card is on screen with a route to Depot A (%s)" % String(r.gps_info.get("text", "")))
-	check(r.credit_label.visible and not r.hud.visible, "SCN 05 the clean screen keeps the map credit and the GPS card but hides the info panels")
+	check(not r.gps_card.visible and r.cab3d["root"].visible and String((r.cab3d["gps"] as Object).info.get("text", "")) == String(r.gps_info.get("text", "-")) and bool(r.gps_info.get("ok", false)), "SCN 04 the GPS unit on the dashboard shows a route to Depot A (%s)" % String(r.gps_info.get("text", "")))
+	check(r.credit_label.visible and not r.hud.visible, "SCN 05 the clean screen keeps the map credit but hides the info panels")
 	key(r, KEY_H)
 	check(r.hud.visible, "SCN 06 H shows the info panels")
 	key(r, KEY_H)
