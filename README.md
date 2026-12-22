@@ -229,7 +229,7 @@ godot --path . --script res://tools/road_bench.gd -- highway cab   # from the dr
 
 ### What was measured
 
-**The browser version, 2026-12-23.** Chrome 159 on the development laptop described below, 8 to 15 s of autopilot per run, other programs open. Loading took 12 to 32 s from a local copy; from the internet, add the time to download 50 MB.
+**The browser version, 2026-12-23.** Chrome 159 on the development laptop described below, 8 to 15 s of autopilot per run, other programs open. Loading took 12 to 32 s from a local copy, and 17 s on one first visit to the public page (it depends on your connection: 50 MB).
 
 | Scene | Quality | Resolution | Avg fps | p99 ms | Worst frame ms |
 | --- | --- | --- | --- | --- | --- |
@@ -237,6 +237,7 @@ godot --path . --script res://tools/road_bench.gd -- highway cab   # from the dr
 | Highway, driver's seat | low | 960 × 540 | 41.5 | 51.1 | 67.9 |
 | Highway, driver's seat | medium | 1280 × 720 | 20.9 | 83.7 | 133.6 |
 | Highway, chase view | medium | 1280 × 720 | 33.1 | 66.9 | 216.7 |
+| Local road at the first depot, driver's seat (public page, 6 s) | low | 1280 × 720 | 49.3 | 33.4 | 50.0 |
 | Local road at the first depot, driver's seat | medium | 1280 × 720 | 33.6 | 51.4 | 866.7 |
 
 Not measured in a browser: Sira town, night, rain, other browsers and any other computer.
@@ -253,7 +254,7 @@ Not measured in a browser: Sira town, night, rain, other browsers and any other 
 | Sira town, driver's seat (*) | 960 × 540 | 39.2 | 24.2 | 53.6 | 74.2 | 170 |
 | Practice yard (*) | 1280 × 720 | 69.5 | 14.1 | 20.4 | 24.7 | 0 |
 
-(*) Measured before the last speed fix, which builds the distant map squares one at a time. Before it, the driver's seat made 24 to 34 fps in town and 30 to 32 on the highway. The averages meet the target, but single frames still take longer than 33 ms, most of all in town, so short stutters are to be expected there. Not measured on this map: night, low and high quality, high traffic, and any other computer.
+(*) Measured before the last speed fix, which builds the distant map squares one at a time. Before it, the driver's seat made 24 to 34 fps in town and 30 to 32 on the highway. **These numbers are not settled:** a later run on the same day, straight after the full test run, averaged only 29.2 fps in town and 29.0 on the highway from the driver's seat, just under the target. The cause is not known. In the runs above the averages meet the target, but single frames still take longer than 33 ms, most of all in town, so short stutters are to be expected there. Not measured on this map: night, low and high quality, high traffic, and any other computer.
 
 **The 3.65 km pilot (Phase 3).** These older numbers are kept for comparison. Traffic then left invisible collision boxes on the road, so a scripted truck may have been stopped by one during a run.
 
@@ -289,7 +290,7 @@ Use `-Godot <path>` if the console executable is not on your PATH. It runs:
 * `tests_phase4.gd`, 99 checks on the 30 km map: depots and routes, the eight trucks, the job market, employed and owner deliveries, loans, wages and hired drivers over a month, wear, saves (nine kinds of forged ones), the move from the short map, traffic round the player, the seasons, a whole delivery driven from yard to yard, and the office screen's keys.
 * `tests_phase3.gd`, 166 checks on the road delivery: bay rules, order and site data, loading, tolls, employee and owner deliveries, fuel and the meal, the business clock and the 120 km scale, save and restore (including tampered saves), GPS guidance, the sun, the weather and its effect on braking, traffic (overlaps, following, lane changes), a whole delivery driven from Depot A to Depot B on the map, and the real road scene stepped by hand through its keys.
 * `tests_phase2.gd`, 106 checks on the compiled map: data contract and licences, tampering refusal, ground and left-hand traffic, bridge decks and the road beneath, gradients, routing (including hairpin-aware missed-turn routes), mesh winding and seams, the collision grid against brute force, driving both carriageways end to end, the junction and the dhaba, impacts with the median, a closure and a parapet, streaming and the road scene's keys.
-* `tests_look.gd`, 61 checks on the look: the mesh builder, the truck, the cab and its steering wheel, all 19 plants, the 14 regions, every traffic vehicle (length against its collision box, no inside-out triangles), the depot, fuel station and toll canopy, the yard's toll plaza (nothing under 3.6 m that the truck could not collide with), the horizon, the views in both scenes, and the H key.
+* `tests_look.gd`, 62 checks on the look: the mesh builder, the truck, the cab and its steering wheel, all 19 plants, the 14 regions, every traffic vehicle (length against its collision box, no inside-out triangles), the depot, fuel station and toll canopy, the yard's toll plaza (nothing under 3.6 m that the truck could not collide with), the horizon, the views in both scenes, the H key, and that every lit surface has a one-pass version that only the browser uses.
 * `acceptance.py` (7) and `acceptance_phase1.py` (5): independent reference calculations that use no game code.
 * `tools/map/` Python tests (34): geodesy, DEM and alignment helpers, and the pipeline itself (the compiler is run twice and must produce identical bytes, the shipped map must equal a fresh compile, and tampered input must be refused). The compile tests are skipped, not passed, when the raw downloads are not present.
 
