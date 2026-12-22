@@ -40,6 +40,7 @@ func run() -> void:
 	test_sites()
 	test_toll_plaza()
 	test_horizon()
+	test_browser_version()
 	await test_scenes()
 	print(checks, " checks, ", failures, " failures")
 	quit(1 if failures else 0)
@@ -393,3 +394,23 @@ func test_scenes() -> void:
 	check(r.stream.field.cells.size() >= 9, "the plant field holds the loaded cells' trees (%d cells)" % r.stream.field.cells.size())
 	r.queue_free()
 	await process_frame
+
+# The browser version draws its surfaces unlit and adds up the sun itself (ONE_PASS in shaders/sun.gdshaderinc). Headless
+# runs do not compile shaders, so this only checks that every lit surface is switched over and that Windows is left alone.
+func test_browser_version() -> void:
+	var lit := 0
+	var switched := 0
+	for f in DirAccess.get_files_at("res://shaders"):
+		if not f.ends_with(".gdshader"):
+			continue
+		var file := f.get_basename()
+		var code := (load("res://shaders/" + f) as Shader).code
+		if code.contains("unshaded") or code.contains("shader_type sky"):
+			continue
+		lit += 1
+		Look.one_pass = true
+		var web := Look.shader(file).code
+		Look.one_pass = false
+		if web.contains("render_mode") and web.contains("unshaded") and web.contains("#define ONE_PASS") and code.contains("#ifdef ONE_PASS") and not web.contains("ambient_light_disabled") and Look.shader(file).code == code:
+			switched += 1
+	check(lit >= 6 and switched == lit, "all %d lit surfaces have a one-pass version for the browser, and only the browser gets it" % lit)

@@ -43,3 +43,24 @@ vec3 gloss(vec3 n, vec3 l, vec3 v, float rough, float strength) {
 	float p = 2.0 / max(rough * rough * rough * rough, 0.0004);
 	return vec3(strength * (p + 2.0) * 0.125 * pow(max(dot(n, h), 0.0), p) * max(dot(n, l), 0.0));
 }
+
+#ifdef ONE_PASS
+// The browser version. Chrome on Windows needs 7 to 16 seconds to translate each surface that uses the engine's own lights
+// (measured on an Intel HD 520) and crashed on the way, but under a second for an unlit one. So there the surfaces are unlit
+// and add up the sun and the headlights themselves, without shadows. core/look.gd switches this on.
+global uniform vec3 sun_to;                // towards the sun, world space
+global uniform vec3 sun_rgb;               // its light, linear
+global uniform vec4 lamp_at;               // where the truck's headlights are; w is 1 while they are lit
+global uniform vec3 lamp_to;               // the way they point
+
+// The light of the headlights at a point, and the direction it comes from. The same fall-off as the engine's spot light.
+vec3 beam(vec3 at, out vec3 l) {
+	vec3 d = lamp_at.xyz - at;
+	float r = max(length(d), 0.01);
+	l = d / r;
+	float cone = clamp(1.0 - (1.0 - dot(-l, lamp_to)) / 0.134, 0.0, 1.0);
+	float end = r / 80.0;
+	end = max(1.0 - end * end * end * end, 0.0);
+	return vec3(1.0, 0.871, 0.624) * 52.0 * cone * end * end / r * lamp_at.w;
+}
+#endif

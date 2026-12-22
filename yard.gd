@@ -261,6 +261,8 @@ func act(action: String) -> void:
 		"quit":
 			if report != "":
 				report = ""
+			elif OS.has_feature("web"):
+				show_note("Press K to save, then close this browser tab")
 			else:
 				get_tree().quit()
 

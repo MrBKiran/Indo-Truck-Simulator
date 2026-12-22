@@ -446,7 +446,7 @@ func handle_event(event: InputEvent) -> void:
 
 func act(action: String) -> void:
 	if veh == null:
-		if action == "quit":
+		if action == "quit" and not OS.has_feature("web"):
 			get_tree().quit()
 		elif action == "scene":
 			get_tree().change_scene_to_file("res://yard.tscn")
@@ -547,6 +547,8 @@ func act(action: String) -> void:
 				credits_panel.visible = false
 			elif report != "":
 				report = ""
+			elif OS.has_feature("web"):                      # a page cannot close itself; quitting would only freeze the picture
+				show_note("Press K to save, then close this browser tab")
 			else:
 				stream.unload_all()
 				get_tree().quit()

@@ -31,6 +31,12 @@ vec3 mirrored(vec3 d, float rough) {
 	return mix(amb_down, up, smoothstep(-0.10 - rough * 0.3, 0.05 + rough * 0.3, d.y));
 }
 
+#ifdef ONE_PASS
+vec3 one(vec3 n, vec3 l, vec3 v, vec3 c, float rough, float metal) {       // light() below, for the sun or the headlights
+	return c * (1.0 - metal) * max(dot(n, l), 0.0) + gloss(n, l, v, max(rough, 0.12), 0.05) * mix(vec3(1.0), c * 14.0, metal);
+}
+#endif
+
 void fragment() {
 	int kind = int(kind_f + 0.5);
 	vec3 c = paint;
@@ -100,10 +106,19 @@ void fragment() {
 		base_lit += f * mirrored((INV_VIEW_MATRIX * vec4(reflect(-VIEW, n), 0.0)).xyz, rough);
 	}
 	EMISSION = shown(base_lit);
+#ifdef ONE_PASS
+	vec3 lamp_l;
+	vec3 lamp_c = beam((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, lamp_l);
+	vec3 s = (VIEW_MATRIX * vec4(sun_to, 0.0)).xyz;
+	lamp_l = (VIEW_MATRIX * vec4(lamp_l, 0.0)).xyz;
+	ALBEDO = shown(soft(base_lit + one(NORMAL, s, VIEW, c, rough, metal) * sun_rgb + one(NORMAL, lamp_l, VIEW, c, rough, metal) * lamp_c));
+#endif
 }
 
+#ifndef ONE_PASS
 void light() {
 	vec3 shine = gloss(NORMAL, LIGHT, VIEW, max(ROUGHNESS, 0.12), 0.05) * mix(vec3(1.0), ALBEDO * 14.0, METALLIC);
 	vec3 lit = (ALBEDO * (1.0 - METALLIC) * max(dot(NORMAL, LIGHT), 0.0) + shine) * ATTENUATION * LIGHT_COLOR / PI;
 	SPECULAR_LIGHT += share(lit, LIGHT_IS_DIRECTIONAL);
 }
+#endif

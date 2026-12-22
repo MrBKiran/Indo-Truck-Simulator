@@ -17,7 +17,10 @@ static var _mats := {}
 static var _regions := {}
 static var _means := {}
 static var region_id := ""
-static var quality := 1
+static var quality := 0 if OS.has_feature("web") else 1       # browsers are slower: they start on low, and F2 raises it
+# The browser version lights its surfaces in one pass, without shadows: see ONE_PASS in shaders/sun.gdshaderinc.
+static var one_pass := OS.has_feature("web") or OS.get_cmdline_user_args().has("one_pass")
+static var _one_pass_code := {}
 
 static func tex(name: String) -> Texture2D:
 	for ext: String in [".jpg", ".png", ".webp"]:
@@ -27,11 +30,21 @@ static func tex(name: String) -> Texture2D:
 	push_warning("texture %s is missing: run Godot once with --import" % name)
 	return null
 
+static func shader(file: String) -> Shader:
+	var s: Shader = load("res://shaders/" + file + ".gdshader")
+	if not one_pass or not s.code.contains("ambient_light_disabled"):
+		return s
+	if not _one_pass_code.has(file):
+		var v := Shader.new()
+		v.code = s.code.replace("ambient_light_disabled", "unshaded").replace('#include "res://shaders/sun.gdshaderinc"', '#define ONE_PASS\n#include "res://shaders/sun.gdshaderinc"')
+		_one_pass_code[file] = v
+	return _one_pass_code[file]
+
 static func shader_material(key: String, file: String, textures: Dictionary) -> ShaderMaterial:
 	if _mats.has(key):
 		return _mats[key]
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/" + file + ".gdshader")
+	m.shader = shader(file)
 	for u: String in textures:
 		m.set_shader_parameter(u, tex(String(textures[u])))
 	_mats[key] = m
@@ -173,7 +186,8 @@ static func apply_quality(level: int, sun: DirectionalLight3D, view: Viewport) -
 	quality = clampi(level, 0, QUALITY.size() - 1)
 	var d := q()
 	view.msaa_3d = ([Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X] as Array)[int(d["msaa"])]
-	sun.shadow_enabled = float(d["shadow_m"]) > 0.0
+	sun.shadow_enabled = float(d["shadow_m"]) > 0.0 and not one_pass
+	sun.visible = not one_pass
 	if sun.shadow_enabled:
 		sun.directional_shadow_max_distance = float(d["shadow_m"])
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if int(d["splits"]) == 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS

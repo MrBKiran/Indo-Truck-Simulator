@@ -200,10 +200,14 @@ func apply(minutes: float, start_doy: int, wx: Dictionary, cam_pos: Vector3) -> 
 	rain.global_position = cam_pos + Vector3(0.0, 8.0, 0.0)
 	lamps_on = bool(dn["lamps"]) or r > 0.45 or (cloud > 0.8 and float(dn["night"]) > 0.15)
 	for s: SpotLight3D in spots:
-		s.visible = lamps_on
+		s.visible = lamps_on and not Look.one_pass
 	return dn
 
 # The headlights ride on the truck's pose (they stay lit in the driver's seat, where the truck model is hidden).
 func follow(pos: Vector3, yaw: float, pitch: float) -> void:
 	lamp_rig.position = pos
 	lamp_rig.rotation = Vector3(pitch, yaw, 0.0)
+	if Look.one_pass:
+		var at := lamp_rig.transform * Vector3(0.0, 1.9, -4.9)
+		RenderingServer.global_shader_parameter_set("lamp_at", Vector4(at.x, at.y, at.z, 1.0 if lamps_on else 0.0))
+		RenderingServer.global_shader_parameter_set("lamp_to", lamp_rig.basis * Vector3(0.0, -0.1045, -0.9945))

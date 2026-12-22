@@ -4,7 +4,7 @@
 *.translation
 export_credentials.cfg
 
-# Builds are published as GitHub Releases, not committed
+# Builds are published on the gh-pages branch, not committed here
 build/
 export/
 *.exe

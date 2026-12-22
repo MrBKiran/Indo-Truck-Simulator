@@ -11,6 +11,10 @@ void vertex() {
 	eye_d = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 }
 
+#ifdef ONE_PASS
+// (the sums of light() below are written out at the end of fragment())
+#endif
+
 void fragment() {
 	float far = clamp(-VERTEX.z / 160.0, 0.0, 1.0);
 	vec3 col = ground_color(wpos.xz, COLOR.r, far) * COLOR.g;
@@ -20,9 +24,18 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	base_lit = col * ambient(NORMAL, INV_VIEW_MATRIX);
 	EMISSION = shown(base_lit);
+#ifdef ONE_PASS
+	vec3 lamp_l;
+	vec3 lamp_c = beam((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, lamp_l);
+	vec3 s = (VIEW_MATRIX * vec4(sun_to, 0.0)).xyz;
+	lamp_l = (VIEW_MATRIX * vec4(lamp_l, 0.0)).xyz;
+	ALBEDO = shown(soft(base_lit + col * (max(dot(NORMAL, s), 0.0) * sun_rgb + max(dot(NORMAL, lamp_l), 0.0) * lamp_c)));
+#endif
 }
 
+#ifndef ONE_PASS
 void light() {
 	vec3 lit = ALBEDO * max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION * LIGHT_COLOR / PI;
 	SPECULAR_LIGHT += share(lit, LIGHT_IS_DIRECTIONAL);
 }
+#endif

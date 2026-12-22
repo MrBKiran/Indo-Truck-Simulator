@@ -29,6 +29,13 @@ void vertex() {
 	eye_d = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 }
 
+#ifdef ONE_PASS
+vec3 one(vec3 n, vec3 l, vec3 v, float leaf) {       // light() below, for the sun or the headlights
+	float through = leaf * 0.45 * max(dot(-v, l) * 0.5 + 0.5, 0.0);
+	return max((dot(n, l) + 0.3) / 1.3, 0.0) + through * vec3(1.05, 1.0, 0.55);
+}
+#endif
+
 void fragment() {
 	vec4 t = texture(pictures, UV);
 	if (t.a < 0.35) {
@@ -41,8 +48,16 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	base_lit = lin(ALBEDO) * ambient(NORMAL, INV_VIEW_MATRIX);
 	EMISSION = shown(base_lit);
+#ifdef ONE_PASS
+	vec3 lamp_l;
+	vec3 lamp_c = beam((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, lamp_l);
+	vec3 s = (VIEW_MATRIX * vec4(sun_to, 0.0)).xyz;
+	lamp_l = (VIEW_MATRIX * vec4(lamp_l, 0.0)).xyz;
+	ALBEDO = shown(soft(base_lit + lin(ALBEDO) * (one(NORMAL, s, VIEW, 1.0) * sun_rgb + one(NORMAL, lamp_l, VIEW, 1.0) * lamp_c)));
+#endif
 }
 
+#ifndef ONE_PASS
 void light() {
 	// leaves pass some light through, so a crown against the sun glows a little instead of going black
 	float d = dot(NORMAL, LIGHT);
@@ -50,3 +65,4 @@ void light() {
 	vec3 lit = ALBEDO * (max((d + 0.3) / 1.3, 0.0) + through * vec3(1.05, 1.0, 0.55)) * ATTENUATION * LIGHT_COLOR / PI;
 	SPECULAR_LIGHT += share(lit, LIGHT_IS_DIRECTIONAL);
 }
+#endif

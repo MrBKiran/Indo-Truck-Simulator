@@ -432,7 +432,7 @@ func _shop_name(b: Dictionary) -> Label3D:
 	var x := -hx + bw * (bays / 2 + 0.5)
 	var words: Array = TownModels.SHOP_NAMES[hash(String(b["id"])) % TownModels.SHOP_NAMES.size()]
 	var l := Label3D.new()
-	l.text = "%s\n%s" % [words[0], words[1]]
+	l.text = "\n".join(readable(words))
 	l.font_size = 40
 	l.pixel_size = minf(0.0062, bw * 0.86 / (24.0 * maxf(String(words[1]).length(), 8.0)))
 	l.line_spacing = -8.0
@@ -446,6 +446,16 @@ func _shop_name(b: Dictionary) -> Label3D:
 	return l
 
 # ---------------------------------------------------------------- shared builders
+# Windows lends the game Kannada letters; a browser does not, and would show empty boxes. There only the English lines stay.
+static func readable(lines: Array) -> Array:
+	if not OS.has_feature("web"):
+		return lines
+	return lines.filter(func(ln: Variant) -> bool:
+		for i in str(ln).length():
+			if str(ln).unicode_at(i) > 255:
+				return false
+		return true)
+
 static func make_sign(sg: Dictionary, m: RoadMat) -> Node3D:
 	var root := Node3D.new()
 	var p: Array = sg["pos"]
@@ -462,7 +472,7 @@ static func make_sign(sg: Dictionary, m: RoadMat) -> Node3D:
 	post.mesh = pm
 	post.position = Vector3(0, post_h * 0.5, -0.1)
 	root.add_child(post)
-	var lines: Array = sg["lines"]
+	var lines := readable(sg["lines"])
 	var kind: String = sg["kind"]
 	var face_col := "0c5f3a"
 	var text_col := Color(0.97, 0.97, 0.92)

@@ -38,10 +38,15 @@ func vertex(per_vertex: bool) -> StandardMaterial3D:
 	cache[key] = m
 	return m
 
-func plain(h: String) -> StandardMaterial3D:
+func plain(h: String) -> Material:
 	var key := "plain" + h
 	if cache.has(key):
 		return cache[key]
+	if Look.one_pass:
+		var p := Look.shader_material(key, "plain", {})
+		p.set_shader_parameter("paint", Color(h))
+		cache[key] = p
+		return p
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(h)
 	m.roughness = 1.0

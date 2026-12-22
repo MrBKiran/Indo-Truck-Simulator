@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Drive an Indian cargo truck on NH 48 around Sira, Karnataka. A free truck simulator that runs in the browser.">
+<title>$GODOT_PROJECT_NAME</title>
+<style>
+html, body { margin: 0; height: 100%; background: #14171a; color: #e9e4d8; font: 16px/1.5 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+#canvas { display: block; outline: none; background: #14171a; }
+#status { position: fixed; inset: 0; display: flex; overflow: auto; background: #14171a; }
+#card { margin: auto; padding: 24px; width: min(620px, 100% - 48px); }
+h1 { margin: 0 0 4px; font-size: 32px; font-weight: 650; }
+p { margin: 0 0 16px; }
+.soft { color: #a9a496; font-size: 14px; }
+a { color: #f0a63a; }
+#bar { height: 8px; margin: 20px 0 8px; border-radius: 4px; background: #2b3035; overflow: hidden; }
+#fill { height: 100%; width: 0; background: #f0a63a; }
+#notice { margin: 20px 0; padding: 14px 16px; border-radius: 6px; background: #3a2420; white-space: pre-line; }
+[hidden] { display: none !important; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 20px; margin: 20px 0; }
+dt { font-weight: 600; }
+dd { margin: 0; }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" tabindex="0">Your browser does not support the canvas tag.</canvas>
+<noscript>This game needs JavaScript.</noscript>
+<div id="status">
+<div id="card">
+<h1>$GODOT_PROJECT_NAME</h1>
+<p>NH 48 around Sira, Karnataka</p>
+<div id="load"><div id="bar" role="progressbar" aria-label="Loading"><div id="fill"></div></div><div id="text" class="soft" aria-live="polite">Preparing</div></div>
+<div id="notice" role="alert" hidden></div>
+<dl>
+<dt>W, S or arrows</dt><dd>Drive and brake</dd>
+<dt>A, D or arrows</dt><dd>Steer</dd>
+<dt>Space</dt><dd>Parking brake, on and off</dd>
+<dt>R</dt><dd>Forward or reverse</dd>
+<dt>Enter</dt><dd>Load, unload, fuel or eat in a marked bay</dd>
+<dt>M</dt><dd>Map and route</dd>
+<dt>C</dt><dd>Change the view</dd>
+<dt>F2</dt><dd>Better graphics on a faster computer (it starts on low)</dd>
+<dt>G</dt><dd>Lower resolution if it stutters</dd>
+<dt>H</dt><dd>All other keys</dd>
+</dl>
+<p class="soft">You need a computer with a keyboard. The <a href="IndoTruckSimulator_Windows.zip">Windows version</a> runs faster. Saved games stay in this browser.<br><a href="credits.html">Credits and licences</a>, including map data &copy; OpenStreetMap contributors.</p>
+</div>
+</div>
+<script src="$GODOT_URL"></script>
+<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const el = (id) => document.getElementById(id);
+const TRIES = "its-reloads";
+
+function fail(text) {
+	el("load").hidden = true;
+	el("notice").hidden = false;
+	el("notice").textContent = text;
+}
+
+// The game builds the road on background threads, which browsers allow only on "isolated" pages. The host cannot send the
+// headers for that, so a service worker adds them. It must be active before the page is loaded again.
+async function isolate() {
+	const tries = Number(sessionStorage.getItem(TRIES) || 0);
+	if (!window.isSecureContext || !("serviceWorker" in navigator) || tries >= 3) {
+		throw new Error("not isolated");
+	}
+	const reg = await navigator.serviceWorker.register(GODOT_CONFIG.serviceWorker);
+	const w = reg.active || reg.waiting || reg.installing;
+	if (w && w.state !== "activated") {
+		await Promise.race([
+			new Promise((done) => w.addEventListener("statechange", () => w.state === "activated" && done())),
+			new Promise((done) => setTimeout(done, 15000)),
+		]);
+	}
+	sessionStorage.setItem(TRIES, String(tries + 1));
+	location.reload();
+}
+
+async function start() {
+	if (GODOT_THREADS_ENABLED && !window.crossOriginIsolated) {
+		try {
+			await isolate();
+		} catch (err) {
+			console.error(err);
+			fail("This browser window cannot run the game.\nOpen the page in a normal (not private) window of a recent Chrome, Edge or Firefox, or use the Windows version below.");
+		}
+		return;
+	}
+	sessionStorage.removeItem(TRIES);
+	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+	if (missing.length) {
+		fail("This browser is missing something the game needs:\n" + missing.join("\n"));
+		return;
+	}
+	try {
+		await new Engine(GODOT_CONFIG).startGame({
+			onProgress(now, all) {
+				if (now > 0 && all > 0) {
+					el("fill").style.width = (100 * now / all) + "%";
+					el("text").textContent = now < all ? "Loading " + Math.round(now / 1e6) + " of " + Math.round(all / 1e6) + " MB" : "Building the road. This can take a minute on an older laptop.";
+				}
+			},
+		});
+		el("status").remove();
+		el("canvas").focus();
+	} catch (err) {
+		console.error(err);
+		fail("The game could not start.\n" + (err && err.message ? err.message : err));
+	}
+}
+start();
+</script>
+</body>
+</html>

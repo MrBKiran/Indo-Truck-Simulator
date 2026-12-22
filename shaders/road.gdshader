@@ -32,6 +32,10 @@ float line(float x, float half_w, float aa) {
 	return 1.0 - smoothstep(half_w - aa, half_w + aa, abs(x));
 }
 
+#ifdef ONE_PASS
+// (the sums of light() below are written out at the end of fragment())
+#endif
+
 void fragment() {
 	float lat = mix(-w_right, w_left, UV.x);           // metres left of the centre line
 	float along = UV.y * 9.0;
@@ -112,9 +116,18 @@ void fragment() {
 	float graze = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 5.0);
 	base_lit = col * ambient(NORMAL, INV_VIEW_MATRIX) + mix(haze_rgb, amb_up, 0.4) * graze * SPECULAR * mix(0.25, 1.5, wet * (0.5 + 0.5 * puddle));
 	EMISSION = shown(base_lit);
+#ifdef ONE_PASS
+	vec3 lamp_l;
+	vec3 lamp_c = beam((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, lamp_l);
+	vec3 s = (VIEW_MATRIX * vec4(sun_to, 0.0)).xyz;
+	lamp_l = (VIEW_MATRIX * vec4(lamp_l, 0.0)).xyz;
+	ALBEDO = shown(soft(base_lit + (col * max(dot(NORMAL, s), 0.0) + gloss(NORMAL, s, VIEW, ROUGHNESS, sheen)) * sun_rgb + (col * max(dot(NORMAL, lamp_l), 0.0) + gloss(NORMAL, lamp_l, VIEW, ROUGHNESS, sheen)) * lamp_c));
+#endif
 }
 
+#ifndef ONE_PASS
 void light() {
 	vec3 lit = (ALBEDO * max(dot(NORMAL, LIGHT), 0.0) + gloss(NORMAL, LIGHT, VIEW, ROUGHNESS, sheen)) * ATTENUATION * LIGHT_COLOR / PI;
 	SPECULAR_LIGHT += share(lit, LIGHT_IS_DIRECTIONAL);
 }
+#endif

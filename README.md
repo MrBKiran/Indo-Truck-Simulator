@@ -20,11 +20,15 @@ Everything that is not map data (truck numbers, money, speeds, road widths, sign
 * **Measured by the Phase 3 suite** (`tests_phase3.gd`): the order, loading, toll, fuel, meal and delivery rules and their books (a repeat Enter or a repeat toll passage never pays or charges twice), the business clock and the 120 km scale, a full A to B delivery driven on the real map, the GPS guidance, the sun and weather models, the traffic rules (no vehicle overlaps another, lane changes, braking behind a slower vehicle) and the road scene's keys, save and load, lamps and rain.
 * **Not tested:** the controller on real hardware, handling feel (nobody has played it), how the weather and traffic feel to drive in, and anything on a computer other than the development laptop. The weather follows a monthly table written for the game, not a climate record, and the traffic mix is a design choice, not survey data.
 
-## Open on Windows
+## Play it
 
-**Option A: the build.** When a build is published it will be on the repository's Releases page as `IndoTruckSimulator-windows-x86_64.zip`: extract it and run `IndoTruckSimulator.exe`. The build is unsigned, so Windows SmartScreen may ask you to confirm. Click inside the window to give it keyboard focus.
+**In a browser:** <https://mrbkiran.github.io/Indo-Truck-Simulator/>. It needs a computer with a keyboard and a recent Chrome, Edge or Firefox, in a normal (not private) window. It downloads about 50 MB. Saved games stay in that browser.
 
-**Option B: from source.**
+**On Windows:** download [`IndoTruckSimulator_Windows.zip`](https://mrbkiran.github.io/Indo-Truck-Simulator/IndoTruckSimulator_Windows.zip) (about 49 MB), extract all of it, and run `IndoTruckSimulator.exe`. The program is unsigned, so Windows SmartScreen may ask you to confirm. The very first start prepares the graphics: allow about two minutes on an older Intel laptop. Later starts are much quicker.
+
+The browser version starts on low quality (**F2** raises it), draws no cast shadows and shows English only on signs; otherwise it is the same game. See "The two published versions" below.
+
+**From source:**
 
 1. Download the standard [Godot 4.8 editor for Windows](https://godotengine.org/download/windows/) (x86_64) and extract it.
 2. In the Project Manager click **Import**, choose this folder's `project.godot`, then open it. The Compatibility renderer is already selected.
@@ -225,6 +229,18 @@ godot --path . --script res://tools/road_bench.gd -- highway cab   # from the dr
 
 ### What was measured
 
+**The browser version, 2026-12-23.** Chrome 159 on the development laptop described below, 8 to 15 s of autopilot per run, other programs open. Loading took 12 to 32 s from a local copy; from the internet, add the time to download 50 MB.
+
+| Scene | Quality | Resolution | Avg fps | p99 ms | Worst frame ms |
+| --- | --- | --- | --- | --- | --- |
+| Highway, driver's seat | low (the start setting) | 1280 × 720 | 30.2 | 88.1 | 114.8 |
+| Highway, driver's seat | low | 960 × 540 | 41.5 | 51.1 | 67.9 |
+| Highway, driver's seat | medium | 1280 × 720 | 20.9 | 83.7 | 133.6 |
+| Highway, chase view | medium | 1280 × 720 | 33.1 | 66.9 | 216.7 |
+| Local road at the first depot, driver's seat | medium | 1280 × 720 | 33.6 | 51.4 | 866.7 |
+
+Not measured in a browser: Sira town, night, rain, other browsers and any other computer.
+
 **The 30 km map (Phase 4), 2026-12-22.** Medium quality, medium traffic, on the development laptop described below, 30 s of scripted driving per run. Other programs (two development servers and a browser) were using part of the processor, so an idle laptop may do better. The target is 30 fps, which is 33 ms per frame.
 
 | Scene | Resolution | Avg fps | Median ms | p99 ms | Worst frame ms | Frames over 33 ms |
@@ -281,6 +297,15 @@ Up to three suites run side by side; `tests_phase3.gd` runs alone because it tim
 
 The tests run without a window, so they check rules and scene state, not how the game looks or how fast it renders.
 
+## The two published versions
+
+Both are free to host: the files of the browser version and the Windows zip are served by GitHub Pages from the `gh-pages` branch, which holds only builds.
+
+* `export_presets.cfg` has the presets "Web" and "Windows Desktop". They expect three files of Godot's official 4.8 export templates in `../../tools/godot_templates/`, outside this repository.
+* `web/shell.html` is the browser's loading page. The game builds the road on background threads, which browsers allow only on isolated pages. GitHub Pages cannot send the headers for that, so Godot's service worker adds them, and the page reloads itself once on the first visit.
+* **One-pass lighting.** Chrome on Windows took 7 to 16 seconds to prepare each surface that uses the engine's own lights (Intel HD 520) and its graphics process crashed on the way. The browser version therefore draws its surfaces unlit and adds up the sun and the headlights in the game's own shaders (`ONE_PASS` in `shaders/sun.gdshaderinc`, switched on in `core/look.gd`). Start the game with `-- one_pass` to see the same lighting on Windows.
+* A returning visitor can see the previous version once after an update, because the browser keeps the game for offline use.
+
 ## Project map
 
 | Path | What it is |
@@ -293,6 +318,7 @@ The tests run without a window, so they check rules and scene state, not how the
 | `core/look.gd`, `data/regions.json`, `shaders/`, `textures/` | Shared photo materials, regions of India, quality levels. |
 | `core/plants.gd`, `core/plant_field.gd` | Trees, bushes and grass. |
 | `core/mesh_kit.gd`, `core/truck_model.gd`, `core/cab_interior.gd`, `core/mirrors.gd`, `core/prop_models.gd`, `core/horizon.gd` | The mesh builder, the truck, the 3D cab and its live mirrors, the yard's toll plaza, the hills. |
+| `web/` | The browser version's loading page, the credits page and the readme that goes into the Windows zip. |
 | `tools/assets/` | Downloads the CC0 photos (with checksums) and makes the pictures in `textures/`. Not needed to play. |
 | `core/autodrive.gd`, `core/collision.gd` | The autopilot (pure pursuit); box collision with a grid broad phase. |
 | `core/axle.gd`, `core/ledger.gd`, `core/money.gd`, `core/contract.gd`, `core/toll.gd`, `core/economy.gd`, `core/business_clock.gd` | Axle loads, paise accounting, the job state machine, game time. |
