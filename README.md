@@ -20,6 +20,8 @@ Everything that is not map data (truck numbers, money, speeds, road widths, sign
 * **Measured by the Phase 3 suite** (`tests_phase3.gd`): the order, loading, toll, fuel, meal and delivery rules and their books (a repeat Enter or a repeat toll passage never pays or charges twice), the business clock and the 120 km scale, a full A to B delivery driven on the real map, the GPS guidance, the sun and weather models, the traffic rules (no vehicle overlaps another, lane changes, braking behind a slower vehicle) and the road scene's keys, save and load, lamps and rain.
 * **Not tested:** the controller on real hardware, handling feel (nobody has played it), how the weather and traffic feel to drive in, and anything on a computer other than the development laptop. The weather follows a monthly table written for the game, not a climate record, and the traffic mix is a design choice, not survey data.
 
+**Continuing the work on another computer?** Read [HANDOVER.md](HANDOVER.md).
+
 ## Play it
 
 **In a browser:** <https://mrbkiran.github.io/Indo-Truck-Simulator/>. It needs a computer with a keyboard and a recent Chrome, Edge or Firefox, in a normal (not private) window. It downloads about 50 MB. Saved games stay in that browser.
